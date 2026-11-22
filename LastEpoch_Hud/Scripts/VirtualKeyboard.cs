@@ -34,6 +34,10 @@ public class VirtualKeyboard : MonoBehaviour
         {
             Init();
         }
+        else if (!Virtual_Keyboard.IsNullOrDestroyed() && Virtual_Keyboard.activeInHierarchy)
+        {
+            Events.Tick();
+        }
     }
 
     void Init()
@@ -201,12 +205,102 @@ public class VirtualKeyboard : MonoBehaviour
 
     public class Events
     {
-        public static void Set(Button btn, UnityEngine.Events.UnityAction action)
+        private sealed class ButtonBinding
         {
-            if (!btn.IsNullOrDestroyed())
+            public Button Button;
+            public System.Action Action;
+        }
+
+        private static readonly System.Collections.Generic.List<ButtonBinding> _bindings =
+            new System.Collections.Generic.List<ButtonBinding>();
+        private static GameObject _lastSelected;
+
+        public static void Set(Button btn, System.Action action)
+        {
+            if (btn.IsNullOrDestroyed() || action == null)
             {
-                btn.onClick = new Button.ButtonClickedEvent();
-                btn.onClick.AddListener(action);
+                return;
+            }
+
+            for (int i = 0; i < _bindings.Count; i++)
+            {
+                if (!_bindings[i].Button.IsNullOrDestroyed() && _bindings[i].Button == btn)
+                {
+                    _bindings[i].Action = action;
+                    return;
+                }
+            }
+
+            _bindings.Add(new ButtonBinding { Button = btn, Action = action });
+        }
+
+        public static void Tick()
+        {
+            if (_bindings.Count == 0)
+            {
+                return;
+            }
+
+            var events = UnityEngine.EventSystems.EventSystem.current;
+
+            if (Input.GetMouseButtonDown(0))
+            {
+                Vector2 mousePos = Input.mousePosition;
+                for (int i = 0; i < _bindings.Count; i++)
+                {
+                    ButtonBinding binding = _bindings[i];
+                    if (binding.Button.IsNullOrDestroyed() || !binding.Button.interactable)
+                    {
+                        continue;
+                    }
+
+                    GameObject go = binding.Button.gameObject;
+                    if (!go.activeInHierarchy)
+                    {
+                        continue;
+                    }
+
+                    var rect = go.GetComponent<RectTransform>();
+                    if (rect != null && RectTransformUtility.RectangleContainsScreenPoint(rect, mousePos, null))
+                    {
+                        if (!events.IsNullOrDestroyed())
+                        {
+                            events.SetSelectedGameObject(null);
+                        }
+                        _lastSelected = null;
+                        binding.Action?.Invoke();
+                        return;
+                    }
+                }
+            }
+
+            if (events.IsNullOrDestroyed())
+            {
+                return;
+            }
+
+            GameObject selected = events.currentSelectedGameObject;
+            if (selected == _lastSelected)
+            {
+                return;
+            }
+
+            _lastSelected = selected;
+            if (selected.IsNullOrDestroyed())
+            {
+                return;
+            }
+
+            for (int i = 0; i < _bindings.Count; i++)
+            {
+                ButtonBinding binding = _bindings[i];
+                if (!binding.Button.IsNullOrDestroyed() && binding.Button.gameObject == selected)
+                {
+                    events.SetSelectedGameObject(null);
+                    _lastSelected = null;
+                    binding.Action?.Invoke();
+                    break;
+                }
             }
         }
 

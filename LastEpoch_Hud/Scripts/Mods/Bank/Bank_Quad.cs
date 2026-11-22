@@ -307,7 +307,7 @@ public class Bank_Quad : MonoBehaviour
         }
         // The cloned priority row belongs to a toggle group that turns itself back on.
         toggle.group = null;
-        toggle.onValueChanged = new Toggle.ToggleEvent();
+        // toggle.onValueChanged = new Toggle.ToggleEvent();
         toggle.interactable = true;
     }
 

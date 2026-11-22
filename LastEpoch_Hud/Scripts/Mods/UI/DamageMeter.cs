@@ -499,7 +499,7 @@ public class DamageMeter : MonoBehaviour
                                 }
                             }
                             GameObject toggle = Functions.GetChild(content, "SeparateDot");
-                            if (!dropdown.IsNullOrDestroyed())
+                            if (!toggle.IsNullOrDestroyed())
                             {
                                 SeparateDot_Toggle = toggle.GetComponent<Toggle>();
                                 if (!SeparateDot_Toggle.IsNullOrDestroyed())
@@ -719,6 +719,7 @@ public class DamageMeter : MonoBehaviour
 
         public static void Update()
         {
+            Events.Poll();
             Current_Frame++;
             if (Current_Frame >= Frames)
             {
@@ -1493,31 +1494,189 @@ public class DamageMeter : MonoBehaviour
 
     public class Events
     {
-        public static void Set(Button btn, UnityEngine.Events.UnityAction action)
+        private sealed class ButtonBinding
         {
-            if (!btn.IsNullOrDestroyed())
+            public Button Control;
+            public System.Action Click;
+        }
+
+        private sealed class ToggleBinding
+        {
+            public Toggle Control;
+            public System.Action<bool> Changed;
+            public bool LastValue;
+        }
+
+        private sealed class DropdownBinding
+        {
+            public Dropdown Control;
+            public System.Action<int> Changed;
+            public int LastValue;
+        }
+
+        private static readonly System.Collections.Generic.List<ButtonBinding> _buttonBindings = new();
+        private static readonly System.Collections.Generic.List<ToggleBinding> _toggleBindings = new();
+        private static readonly System.Collections.Generic.List<DropdownBinding> _dropdownBindings = new();
+        private static GameObject _lastSelectedObject;
+
+        public static void Set(Button btn, System.Action action)
+        {
+            if (btn.IsNullOrDestroyed() || action == null)
             {
-                btn.onClick = new Button.ButtonClickedEvent();
-                btn.onClick.AddListener(action);
+                return;
             }
+
+            for (int i = 0; i < _buttonBindings.Count; i++)
+            {
+                if (_buttonBindings[i].Control == btn)
+                {
+                    _buttonBindings[i].Click = action;
+                    return;
+                }
+            }
+
+            _buttonBindings.Add(new ButtonBinding { Control = btn, Click = action });
         }
 
         public static void Set_Toggle_Event(
             Toggle toggle,
-            UnityEngine.Events.UnityAction<bool> action
+            System.Action<bool> action
         )
         {
-            toggle.onValueChanged = new Toggle.ToggleEvent();
-            toggle.onValueChanged.AddListener(action);
+            if (toggle.IsNullOrDestroyed() || action == null)
+            {
+                return;
+            }
+
+            bool current = toggle.isOn;
+            for (int i = 0; i < _toggleBindings.Count; i++)
+            {
+                if (_toggleBindings[i].Control == toggle)
+                {
+                    _toggleBindings[i].Changed = action;
+                    _toggleBindings[i].LastValue = current;
+                    return;
+                }
+            }
+
+            _toggleBindings.Add(new ToggleBinding
+            {
+                Control = toggle,
+                Changed = action,
+                LastValue = current,
+            });
         }
 
         public static void Set_DropDown_Event(
             Dropdown dropdown,
-            UnityEngine.Events.UnityAction<int> action
+            System.Action<int> action
         )
         {
-            dropdown.onValueChanged = new Dropdown.DropdownEvent();
-            dropdown.onValueChanged.AddListener(action);
+            if (dropdown.IsNullOrDestroyed() || action == null)
+            {
+                return;
+            }
+
+            int current = dropdown.value;
+            for (int i = 0; i < _dropdownBindings.Count; i++)
+            {
+                if (_dropdownBindings[i].Control == dropdown)
+                {
+                    _dropdownBindings[i].Changed = action;
+                    _dropdownBindings[i].LastValue = current;
+                    return;
+                }
+            }
+
+            _dropdownBindings.Add(new DropdownBinding
+            {
+                Control = dropdown,
+                Changed = action,
+                LastValue = current,
+            });
+        }
+
+        public static void Poll()
+        {
+            PollButtons();
+            PollToggles();
+            PollDropdowns();
+        }
+
+        private static void PollButtons()
+        {
+            if (_buttonBindings.Count == 0)
+            {
+                return;
+            }
+
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events.IsNullOrDestroyed())
+            {
+                return;
+            }
+
+            GameObject selected = events.currentSelectedGameObject;
+            if (selected == _lastSelectedObject)
+            {
+                return;
+            }
+
+            _lastSelectedObject = selected;
+            if (selected.IsNullOrDestroyed())
+            {
+                return;
+            }
+
+            for (int i = 0; i < _buttonBindings.Count; i++)
+            {
+                ButtonBinding binding = _buttonBindings[i];
+                if (!binding.Control.IsNullOrDestroyed() && binding.Control.gameObject == selected)
+                {
+                    events.SetSelectedGameObject(null);
+                    _lastSelectedObject = null;
+                    binding.Click?.Invoke();
+                    break;
+                }
+            }
+        }
+
+        private static void PollToggles()
+        {
+            for (int i = 0; i < _toggleBindings.Count; i++)
+            {
+                ToggleBinding binding = _toggleBindings[i];
+                if (binding.Control.IsNullOrDestroyed() || !binding.Control.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                bool current = binding.Control.isOn;
+                if (current != binding.LastValue)
+                {
+                    binding.LastValue = current;
+                    binding.Changed?.Invoke(current);
+                }
+            }
+        }
+
+        private static void PollDropdowns()
+        {
+            for (int i = 0; i < _dropdownBindings.Count; i++)
+            {
+                DropdownBinding binding = _dropdownBindings[i];
+                if (binding.Control.IsNullOrDestroyed() || !binding.Control.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                int current = binding.Control.value;
+                if (current != binding.LastValue)
+                {
+                    binding.LastValue = current;
+                    binding.Changed?.Invoke(current);
+                }
+            }
         }
 
         public static readonly System.Action ToggleVisibility_OnClick_Action = new System.Action(

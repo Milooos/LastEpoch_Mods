@@ -4,7 +4,6 @@ using Il2CppTMPro;
 using LastEpoch_Hud.Scripts.Core.ModUI;
 using LastEpoch_Hud.Scripts.ModUI.Settings;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Shell;
@@ -26,6 +25,7 @@ internal static class HudSearchBar
     private static readonly List<ResultRow> ResultRows = new();
     private static readonly List<HudSearchMatch> Matches = new();
     private static TMP_InputField input;
+    private static string lastObservedText = string.Empty;
     private static GameObject resultsPanel;
     private static RectTransform resultsRect;
     private static Font font;
@@ -44,6 +44,7 @@ internal static class HudSearchBar
         activate = activateMatch;
         ResultRows.Clear();
         Matches.Clear();
+        lastObservedText = string.Empty;
         roundedSprite ??= CreateRoundedSprite();
 
         TMP_InputField template = FindInputTemplate(hud);
@@ -91,8 +92,6 @@ internal static class HudSearchBar
         foreach (var outline in clone.GetComponents<Outline>())
             outline.enabled = false;
         input = clone.GetComponent<TMP_InputField>();
-        input.onValueChanged = new TMP_InputField.OnChangeEvent();
-        input.onSubmit = new TMP_InputField.SubmitEvent();
         input.contentType = TMP_InputField.ContentType.Standard;
         input.lineType = TMP_InputField.LineType.SingleLine;
         input.characterLimit = 80;
@@ -124,8 +123,6 @@ internal static class HudSearchBar
                 placeholder.fontSize = HudTheme.BodyFontSize;
             }
         }
-        input.onValueChanged.AddListener((UnityAction<string>)UpdateSuggestions);
-        input.onSubmit.AddListener((UnityAction<string>)Submit);
         clone.SetActive(true);
 
         var divider = Node(shell, "SearchDivider");
@@ -159,9 +156,32 @@ internal static class HudSearchBar
         BuildResults(window);
     }
 
+    /// <summary>Polls search input changes and submit key without relying on UnityAction callbacks.</summary>
+    public static void PollInput()
+    {
+        if (input.IsNullOrDestroyed())
+            return;
+
+        string current = input.text ?? string.Empty;
+        if (current != lastObservedText)
+        {
+            lastObservedText = current;
+            UpdateSuggestions(current);
+        }
+
+        if (
+            input.isFocused
+            && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+        )
+        {
+            Submit(current);
+        }
+    }
+
     public static void Clear()
     {
         Matches.Clear();
+        lastObservedText = string.Empty;
         if (!input.IsNullOrDestroyed())
             input.SetTextWithoutNotify(string.Empty);
         if (!resultsPanel.IsNullOrDestroyed())

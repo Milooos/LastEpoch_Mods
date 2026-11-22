@@ -18,6 +18,53 @@ namespace LastEpoch_Hud.Scripts.ModUI.ForceDrop;
 // A new view over the existing catalog and item creation code. No asset bundle rebuild.
 public static class ForceDropBuilder
 {
+    static string SafeReadInputString()
+    {
+        try
+        {
+            bool shift =
+                UnityEngine.Input.GetKey(KeyCode.LeftShift)
+                || UnityEngine.Input.GetKey(KeyCode.RightShift);
+            
+
+            var sb = new StringBuilder(8);
+
+            for (KeyCode k = KeyCode.A; k <= KeyCode.Z; k++)
+            {
+                if (UnityEngine.Input.GetKeyDown(k))
+                {
+                    char c = (char)('a' + (k - KeyCode.A));
+                    if (shift)
+                        c = char.ToUpperInvariant(c);
+                    sb.Append(c);
+                }
+            }
+
+            for (int d = 0; d <= 9; d++)
+            {
+                if (UnityEngine.Input.GetKeyDown(KeyCode.Alpha0 + d)
+                    || UnityEngine.Input.GetKeyDown(KeyCode.Keypad0 + d))
+                {
+                    sb.Append((char)('0' + d));
+                }
+            }
+
+            if (UnityEngine.Input.GetKeyDown(KeyCode.Space))
+                sb.Append(' ');
+            if (UnityEngine.Input.GetKeyDown(KeyCode.Minus) || UnityEngine.Input.GetKeyDown(KeyCode.KeypadMinus))
+                sb.Append('-');
+            if (UnityEngine.Input.GetKeyDown(KeyCode.Period) || UnityEngine.Input.GetKeyDown(KeyCode.KeypadPeriod))
+                sb.Append('.');
+            if (UnityEngine.Input.GetKeyDown(KeyCode.Comma))
+                sb.Append(',');
+
+            return sb.ToString();
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
     static Color gold => HudTheme.Accent;
     static Color foreground => HudTheme.TextPrimary;
     static Color dark => HudTheme.Surface;
@@ -139,6 +186,10 @@ public static class ForceDropBuilder
         RefreshTierLimits();
         foreach (var n in numbers)
             n.Read();
+        int dropdownCount =
+            (!FD.ItemsDropdown.IsNullOrDestroyed() && FD.ItemsDropdown.options != null)
+                ? FD.ItemsDropdown.options.Count
+                : 0;
         string signature =
             FD.ItemType
             + ":"
@@ -1972,8 +2023,13 @@ public static class ForceDropBuilder
             return;
 
         // Avoid per-frame event-system and component queries until typing occurs.
+        string rawInput = SafeReadInputString();
+        if (string.IsNullOrEmpty(rawInput))
+            return;
+
+        // Avoid per-frame event-system and component queries until typing occurs.
         string typed = ForceDropSearchTyping.Redirected(
-            UnityEngine.Input.inputString,
+            rawInput,
             UnityEngine.Input.GetKeyDown(KeyCode.Return)
                 || UnityEngine.Input.GetKeyDown(KeyCode.KeypadEnter)
         );
@@ -2536,8 +2592,7 @@ public static class ForceDropBuilder
         if (!layout.IsNullOrDestroyed())
             layout.ignoreLayout = true;
         var input = go.GetComponent<TMP_InputField>();
-        input.onValueChanged.RemoveAllListeners();
-        input.onEndEdit.RemoveAllListeners();
+
         input.enabled = true;
         input.readOnly = false;
         input.interactable = true;
@@ -2643,42 +2698,6 @@ public static class ForceDropBuilder
         if (metadataLogged)
             return;
         metadataLogged = true;
-        foreach (var nested in typeof(AffixList).GetNestedTypes())
-            if (
-                nested.IsEnum
-                && nested.Name.IndexOf("special", StringComparison.OrdinalIgnoreCase) >= 0
-            )
-                Main.logger_instance.Msg(
-                    "Force Drop " + nested.Name + ": " + string.Join(", ", Enum.GetNames(nested))
-                );
-        Main.logger_instance.Msg(
-            "Force Drop affix types: "
-                + string.Join(", ", Enum.GetNames(typeof(AffixList.AffixType)))
-        );
-        foreach (var member in typeof(AffixList).GetMembers())
-            if (
-                member.MemberType == System.Reflection.MemberTypes.Field
-                || member.MemberType == System.Reflection.MemberTypes.Property
-            )
-                Main.logger_instance.Msg("Force Drop catalog API: " + member);
-        foreach (
-            var type in new[]
-            {
-                typeof(ItemData),
-                typeof(ItemDataUnpacked),
-                typeof(ItemAffix),
-                typeof(AffixList),
-                typeof(AffixList.Affix),
-                typeof(AffixList.SingleAffix),
-                typeof(AffixList.MultiAffix),
-            }
-        )
-        foreach (var member in type.GetMembers())
-            if (
-                member.Name.IndexOf("corrupt", StringComparison.OrdinalIgnoreCase) >= 0
-                || member.Name.IndexOf("special", StringComparison.OrdinalIgnoreCase) >= 0
-            )
-                Main.logger_instance.Msg("Force Drop corruption API: " + type.Name + "." + member);
     }
 
     [HarmonyPatch(typeof(Button), "Press")]

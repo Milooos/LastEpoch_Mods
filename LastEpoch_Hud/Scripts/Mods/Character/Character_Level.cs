@@ -1,4 +1,6 @@
-﻿using LastEpoch_Hud.Scripts.ModUI.Shell.Host;
+﻿using System;
+using Il2Cpp;
+using LastEpoch_Hud.Scripts.ModUI.Shell.Host;
 
 namespace LastEpoch_Hud.Scripts.Mods.Character;
 
@@ -6,75 +8,113 @@ public class Character_Level
 {
     private static readonly int max_level = 100;
 
-    public static void LevelUpOnce()
+    private static ExperienceTracker ResolveTracker()
     {
         if (!Refs_Manager.exp_tracker.IsNullOrDestroyed())
+            return Refs_Manager.exp_tracker;
+
+        try
         {
-            if (CanLevelUp())
+            var tracker = PlayerFinder.getExperienceTracker();
+            if (!tracker.IsNullOrDestroyed())
             {
-                GamePauseMenu.Resume(); //Close Hud
-                Refs_Manager.exp_tracker.LevelUp(true);
+                Refs_Manager.exp_tracker = tracker;
+                return tracker;
             }
-            else
+        }
+        catch { }
+
+        return null;
+    }
+
+    private static void StepSingleLevel(ExperienceTracker tracker)
+    {
+        int beforeLevel = tracker.CurrentLevel;
+        if (beforeLevel >= max_level)
+            return;
+
+        try
+        {
+            tracker.LevelUp(true);
+        }
+        catch { }
+
+        if (tracker.CurrentLevel <= beforeLevel)
+        {
+            try
             {
-                Main.logger_instance?.Msg("Hud Manager : Character already max level");
+                long delta = tracker.NextLevelExperience - tracker.CurrentExperience;
+                if (delta <= 0)
+                    delta = 1000L;
+                tracker.GainExpDirect(delta);
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Report(ex, "Character_Level step");
             }
         }
     }
 
+    public static void LevelUpOnce()
+    {
+        var tracker = ResolveTracker();
+        if (tracker == null)
+        {
+            Main.logger_instance?.Msg("Character_Level : ExperienceTracker not available");
+            return;
+        }
+
+        if (!CanLevelUp())
+        {
+            Main.logger_instance?.Msg("Hud Manager : Character already max level");
+            return;
+        }
+
+        GamePauseMenu.Resume(); //Close Hud
+        StepSingleLevel(tracker);
+    }
+
     public static void LevelUpToLevel(int level)
     {
-        if (!Refs_Manager.exp_tracker.IsNullOrDestroyed())
+        var tracker = ResolveTracker();
+        if (tracker == null)
         {
-            if (CanLevelUp())
-            {
-                GamePauseMenu.Resume(); //Close Hud
-                if (level > max_level)
-                {
-                    level = max_level;
-                }
-                for (int i = Refs_Manager.exp_tracker.CurrentLevel; i < level; i++)
-                {
-                    Refs_Manager.exp_tracker.LevelUp(true);
-                }
-            }
-            else
-            {
-                Main.logger_instance?.Msg("Hud Manager : Character already max level");
-            }
+            Main.logger_instance?.Msg("Character_Level : ExperienceTracker not available");
+            return;
+        }
+
+        if (!CanLevelUp())
+        {
+            Main.logger_instance?.Msg("Hud Manager : Character already max level");
+            return;
+        }
+
+        GamePauseMenu.Resume(); //Close Hud
+        if (level > max_level)
+            level = max_level;
+
+        int safety = 0;
+        while (!tracker.IsNullOrDestroyed() && tracker.CurrentLevel < level && safety < max_level)
+        {
+            int prev = tracker.CurrentLevel;
+            StepSingleLevel(tracker);
+            if (tracker.CurrentLevel <= prev)
+                break;
+            safety++;
         }
     }
 
     public static void LevelUptoMax()
     {
-        if (!Refs_Manager.exp_tracker.IsNullOrDestroyed())
-        {
-            if (CanLevelUp())
-            {
-                GamePauseMenu.Resume(); //Close Hud
-                for (int i = Refs_Manager.exp_tracker.CurrentLevel; i < max_level; i++)
-                {
-                    Refs_Manager.exp_tracker.LevelUp(true);
-                }
-            }
-            else
-            {
-                Main.logger_instance?.Msg("Hud Manager : Character already max level");
-            }
-        }
+        LevelUpToLevel(max_level);
     }
 
     private static bool CanLevelUp()
     {
-        bool result = true;
-        if (!Refs_Manager.exp_tracker.IsNullOrDestroyed())
-        {
-            if (Refs_Manager.exp_tracker.CurrentLevel == max_level)
-            {
-                result = false;
-            }
-        }
+        var tracker = ResolveTracker();
+        if (tracker == null)
+            return false;
 
-        return result;
+        return tracker.CurrentLevel < max_level;
     }
 }

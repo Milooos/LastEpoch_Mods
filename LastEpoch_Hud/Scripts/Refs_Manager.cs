@@ -74,7 +74,7 @@ public class Refs_Manager : MonoBehaviour
     }
 
     static T TryGet<T>(System.Func<T> getter)
-        where T : UnityEngine.Object
+        where T : class
     {
         try
         {
@@ -82,7 +82,6 @@ public class Refs_Manager : MonoBehaviour
         }
         catch (System.Exception)
         {
-            // Game singleton getters throw until their data is loaded; LoadSlowRefs retries every 15 s.
             return null;
         }
     }
@@ -162,7 +161,13 @@ public class Refs_Manager : MonoBehaviour
             BlessingsPanel = InventoryPanelUI.blessingPanel;
         }
 
-        if (Scenes.IsGameScene())
+        // Místo: if (Scenes.IsGameScene())
+        // Zkusíme zjistit, zda jsme ve hře buď přes Scenes.IsGameScene(), nebo podle toho, že už existuje UIBase / kamera
+        bool inGameFallback = Scenes.IsGameScene()
+            || !game_uibase.IsNullOrDestroyed()
+            || !camera_manager.IsNullOrDestroyed();
+
+        if (inGameFallback)
         {
             if (
                 (ground_item_manager.IsNullOrDestroyed())
@@ -180,19 +185,19 @@ public class Refs_Manager : MonoBehaviour
             }
             if (player_actor.IsNullOrDestroyed())
             {
-                player_actor = PlayerFinder.getPlayerActor();
+                player_actor = TryGet(PlayerFinder.getPlayerActor);
             }
             if (player_visuals.IsNullOrDestroyed())
             {
-                player_visuals = PlayerFinder.getPlayerVisuals();
+                player_visuals = TryGet(PlayerFinder.getPlayerVisuals);
             }
             if (player_data.IsNullOrDestroyed())
             {
-                player_data = PlayerFinder.getPlayerData();
+                player_data = TryGet(PlayerFinder.getPlayerData);
             }
             if (player_data_tracker.IsNullOrDestroyed())
             {
-                player_data_tracker = PlayerFinder.getPlayerDataTracker();
+                player_data_tracker = TryGet(PlayerFinder.getPlayerDataTracker);
             }
             if ((faction_tracker.IsNullOrDestroyed()) && (!player_actor.IsNullOrDestroyed()))
             {
@@ -204,7 +209,7 @@ public class Refs_Manager : MonoBehaviour
             }
             if (player_health.IsNullOrDestroyed())
             {
-                player_health = PlayerFinder.getLocalPlayerHealth();
+                player_health = TryGet(PlayerFinder.getLocalPlayerHealth);
             }
             if ((player_moving.IsNullOrDestroyed()) && (!player_actor.IsNullOrDestroyed()))
             {
@@ -222,23 +227,23 @@ public class Refs_Manager : MonoBehaviour
             }
             if (player_stats.IsNullOrDestroyed())
             {
-                player_stats = PlayerFinder.getLocalPlayerStats();
+                player_stats = TryGet(PlayerFinder.getLocalPlayerStats);
             }
             if (exp_tracker.IsNullOrDestroyed())
             {
-                exp_tracker = PlayerFinder.getExperienceTracker();
+                exp_tracker = TryGet(PlayerFinder.getExperienceTracker);
             }
             if (player_treedata.IsNullOrDestroyed())
             {
-                player_treedata = PlayerFinder.getLocalTreeData();
+                player_treedata = TryGet(PlayerFinder.getLocalTreeData);
             }
             if (player_gold_tracker.IsNullOrDestroyed())
             {
-                player_gold_tracker = PlayerFinder.getLocalGoldTracker();
+                player_gold_tracker = TryGet(PlayerFinder.getLocalGoldTracker);
             }
             if (player_golbal_data_tracker.IsNullOrDestroyed())
             {
-                player_golbal_data_tracker = PlayerFinder.getGlobalDataTracker();
+                player_golbal_data_tracker = TryGet(PlayerFinder.getGlobalDataTracker);
             }
             if (
                 (filter_manager.IsNullOrDestroyed())
@@ -253,13 +258,6 @@ public class Refs_Manager : MonoBehaviour
             )
             {
                 camera_manager = CameraManager.instance;
-            }
-        }
-        else
-        {
-            if (!player_data.IsNullOrDestroyed())
-            {
-                player_data = null;
             }
         }
     }

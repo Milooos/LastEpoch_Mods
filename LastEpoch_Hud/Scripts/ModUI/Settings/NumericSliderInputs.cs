@@ -34,7 +34,7 @@ public static class NumericSliderInputs
         public bool plus;
         public Text label;
         public TMP_InputField input;
-        public UnityEngine.Events.UnityAction<string> submit;
+        public bool wasFocused;
     }
 
     static readonly Dictionary<int, Entry> entries = new Dictionary<int, Entry>();
@@ -70,6 +70,7 @@ public static class NumericSliderInputs
             entry.input.gameObject.SetActive(visible);
             if (!visible)
             {
+                entry.wasFocused = false;
                 continue;
             }
             if (!entry.label.IsNullOrDestroyed())
@@ -77,7 +78,15 @@ public static class NumericSliderInputs
                 entry.label.gameObject.SetActive(false);
             }
             entry.input.interactable = entry.slider.interactable;
-            if (!entry.input.isFocused)
+
+            bool focused = entry.input.isFocused;
+            if (entry.wasFocused && !focused)
+            {
+                Commit(entry, entry.input.text);
+            }
+            entry.wasFocused = focused;
+
+            if (!focused)
             {
                 string value = Format(entry);
                 if (entry.input.text != value)
@@ -222,8 +231,6 @@ public static class NumericSliderInputs
             input.textViewport.offsetMin = new Vector2(4f, 1f);
             input.textViewport.offsetMax = new Vector2(-4f, -1f);
         }
-        input.onValueChanged.RemoveAllListeners();
-        input.onEndEdit = new TMP_InputField.SubmitEvent();
         input.enabled = true;
         input.readOnly = false;
         input.interactable = slider.interactable;
@@ -268,12 +275,9 @@ public static class NumericSliderInputs
             input = input,
             unit = unit,
             plus = plus,
+            wasFocused = false,
         };
         input.SetTextWithoutNotify(Format(entry));
-        entry.submit = (UnityEngine.Events.UnityAction<string>)(
-            text => Commit(entry, entry.input.text)
-        );
-        input.onEndEdit.AddListener(entry.submit);
         entries.Add(slider.GetInstanceID(), entry);
         label.gameObject.SetActive(false);
         clone.SetActive(slider.gameObject.activeInHierarchy);

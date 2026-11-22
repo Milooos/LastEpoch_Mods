@@ -55,11 +55,21 @@ internal static class GamePauseMenu
 
     public static void Resume()
     {
-        if (ResumeButton.IsNullOrDestroyed())
+        if (ResumeButton.IsNullOrDestroyed() || !ResumeButton.interactable)
         {
             return;
         }
-        ResumeButton.onClick.Invoke();
+        try
+        {
+            if (!ResumeButton.onClick.IsNullOrDestroyed())
+            {
+                ResumeButton.onClick.Invoke();
+            }
+        }
+        catch (System.Exception ex)
+        {
+            MelonLoader.MelonLogger.Warning($"GamePauseMenu.Resume invoke failed: {ex.Message}");
+        }
     }
 
     private static void Find()

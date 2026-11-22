@@ -3,7 +3,6 @@ using LastEpoch_Hud.Scripts.Core.CustomItems;
 using LastEpoch_Hud.Scripts.Core.CustomItems.Affixes;
 using MelonLoader;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace LastEpoch_Hud.Scripts.Mods.Items.CustomItems.Mjolner;
 
@@ -11,6 +10,7 @@ namespace LastEpoch_Hud.Scripts.Mods.Items.CustomItems.Mjolner;
 public class Items_Mjolner : MonoBehaviour
 {
     private static readonly CustomUniqueRegistrar _registrar = new(CreateDefinition());
+    private static Actor _lastPlayerActor = null;
 
     public Items_Mjolner(System.IntPtr ptr)
         : base(ptr) { }
@@ -22,18 +22,25 @@ public class Items_Mjolner : MonoBehaviour
 
     private void Awake()
     {
-        SceneManager.add_sceneLoaded(new System.Action<Scene, LoadSceneMode>(OnSceneLoaded));
     }
 
     private void Update()
     {
+        Actor currentPlayer = Refs_Manager.player_actor.IsNullOrDestroyed()
+            ? null
+            : Refs_Manager.player_actor;
+
+        if (currentPlayer != _lastPlayerActor)
+        {
+            _lastPlayerActor = currentPlayer;
+            if (currentPlayer != null)
+            {
+                MjolnerHitEvents.MarkSceneLoaded();
+            }
+        }
+
         _registrar.Update();
         MjolnerHitEvents.Update();
-    }
-
-    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        MjolnerHitEvents.MarkSceneLoaded();
     }
 
     private static CustomUniqueDefinition CreateDefinition()

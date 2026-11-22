@@ -1,15 +1,24 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Settings;
 
-// Tab creation, menu button wiring, and mutual-exclusion switching.
+// Tab creation, menu button tracking, and mutual-exclusion switching.
 public static class TabManager
 {
+    private struct MenuButtonEntry
+    {
+        public Button Button;
+        public string TabId;
+    }
+
     private static readonly List<Tab> tabs = new();
     private static readonly Dictionary<string, Tab> tabById = new();
+    private static readonly List<MenuButtonEntry> menuButtons = new();
+    private static GameObject lastSelectedObject;
     private static Tab activeTab;
 
     public static string ActiveTabId => activeTab?.Id;
@@ -71,8 +80,39 @@ public static class TabManager
     {
         tabs.Clear();
         tabById.Clear();
+        menuButtons.Clear();
+        lastSelectedObject = null;
         activeTab = null;
         SliderHook.Clear();
+    }
+
+    /// <summary>Checks newly selected UI menu buttons without relying on UnityAction callbacks.</summary>
+    public static void PollMenuButtons()
+    {
+        if (menuButtons.Count == 0)
+            return;
+
+        var events = EventSystem.current;
+        if (events.IsNullOrDestroyed())
+            return;
+
+        var selected = events.currentSelectedGameObject;
+        if (selected == lastSelectedObject)
+            return;
+
+        lastSelectedObject = selected;
+        if (selected.IsNullOrDestroyed())
+            return;
+
+        for (int i = 0; i < menuButtons.Count; i++)
+        {
+            var entry = menuButtons[i];
+            if (!entry.Button.IsNullOrDestroyed() && entry.Button.gameObject == selected)
+            {
+                ActivateTab(entry.TabId);
+                break;
+            }
+        }
     }
 
     private static void WireMenuButtons(GameObject menuContent)
@@ -95,11 +135,11 @@ public static class TabManager
             var btn = btnObj.GetComponent<Button>();
             if (btn == null)
                 continue;
-            Prefab.BindButton(btn, new Action(() => ActivateTab(tab.Id)));
+            menuButtons.Add(new MenuButtonEntry { Button = btn, TabId = tab.Id });
             wired++;
         }
         Main.logger_instance?.Msg(
-            "TabManager: Wired " + wired + "/" + tabs.Count + " menu button(s)"
+            "TabManager: Tracked " + wired + "/" + tabs.Count + " menu button(s) (no UnityAction)"
         );
     }
 

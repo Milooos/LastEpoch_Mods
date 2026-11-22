@@ -11,13 +11,9 @@ public static class MenuToggle
         bool escapeDown
     )
     {
-        if (!inGameScene)
-        {
-            return false;
-        }
         if (!hudReady)
         {
-            return open;
+            return false;
         }
         return (open != menuKeyDown) && !escapeDown;
     }

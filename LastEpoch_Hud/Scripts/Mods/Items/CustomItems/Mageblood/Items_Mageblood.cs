@@ -6,7 +6,6 @@ using LastEpoch_Hud.Scripts.Mods.Items.CustomItems.Mageblood.Bar;
 using LastEpoch_Hud.Scripts.Mods.Items.CustomItems.Mageblood.Menu;
 using MelonLoader;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace LastEpoch_Hud.Scripts.Mods.Items.CustomItems.Mageblood;
 
@@ -14,6 +13,8 @@ namespace LastEpoch_Hud.Scripts.Mods.Items.CustomItems.Mageblood;
 public class Items_Mageblood : MonoBehaviour
 {
     private static readonly CustomUniqueRegistrar _registrar = new(CreateDefinition());
+    private static Actor _lastPlayerActor = null;
+    private static int _worldTransitionCounter = 0;
 
     public Items_Mageblood(System.IntPtr ptr)
         : base(ptr) { }
@@ -21,16 +22,28 @@ public class Items_Mageblood : MonoBehaviour
     private void Awake()
     {
         MagebloodConfigLoader.Load();
-        SceneManager.add_sceneLoaded(new System.Action<Scene, LoadSceneMode>(OnSceneLoaded));
-    }
-
-    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        MagebloodBuffs.OnSceneLoaded(scene.name);
     }
 
     private void Update()
     {
+        Actor currentPlayer = Refs_Manager.player_actor.IsNullOrDestroyed()
+            ? null
+            : Refs_Manager.player_actor;
+
+        if (currentPlayer != _lastPlayerActor)
+        {
+            _lastPlayerActor = currentPlayer;
+            if (currentPlayer != null)
+            {
+                _worldTransitionCounter++;
+                MagebloodBuffs.OnSceneLoaded($"ActiveWorld_{_worldTransitionCounter}");
+            }
+            else
+            {
+                MagebloodBuffs.OnSceneLoaded("CharacterSelect");
+            }
+        }
+
         _registrar.Update();
         MagebloodMenuWriter.Tick(Time.unscaledTime);
         if (MagebloodConfigLoader.ReloadIfChanged(Time.unscaledTime))

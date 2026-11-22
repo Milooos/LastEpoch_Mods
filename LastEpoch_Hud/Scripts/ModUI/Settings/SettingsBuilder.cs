@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace LastEpoch_Hud.Scripts.ModUI.Settings;
 
 // Binds prefab UI elements to settings by naming convention.
-// Toggles/Buttons/Dropdowns: AddListener. Sliders: Harmony hook (SliderHook).
+// Sliders: Harmony hook (SliderHook). Toggle/Dropdown callbacks are omitted to avoid UnityAction delegate crashes.
 public class SettingsBuilder
 {
     private readonly GameObject panel;
@@ -43,15 +43,6 @@ public class SettingsBuilder
         int toggleId = toggle.GetInstanceID();
         ApplyLabel(panelName, name, label);
         bool syncing = false;
-        Prefab.BindToggle(
-            toggle,
-            new Action<bool>(v =>
-            {
-                if (syncing)
-                    return;
-                setting.Set(toggle.isOn);
-            })
-        );
         setting.Changed += val =>
         {
             if (syncing)
@@ -61,7 +52,7 @@ public class SettingsBuilder
             syncing = false;
         };
         ModSettings.Trace(
-            "Bind(Bool) " + name + " subscribed, isOn=" + toggle.isOn + " id=" + toggleId
+            "Bind(Bool) " + name + " bound (no UnityAction), isOn=" + toggle.isOn + " id=" + toggleId
         );
         BindCount++;
     }
@@ -88,15 +79,6 @@ public class SettingsBuilder
                 Prefab.ApplyLabel(text, label);
         }
         bool syncing = false;
-        Prefab.BindToggle(
-            toggle,
-            new Action<bool>(v =>
-            {
-                if (syncing)
-                    return;
-                setting.Set(toggle.isOn);
-            })
-        );
         setting.Changed += val =>
         {
             if (syncing)
@@ -172,10 +154,6 @@ public class SettingsBuilder
                 if (t != null)
                     Prefab.ApplyLabel(t, label);
             }
-            Prefab.BindToggle(
-                enableToggle,
-                new Action<bool>(v => setting.SetEnabled(enableToggle.isOn))
-            );
         }
         else
         {
@@ -286,10 +264,6 @@ public class SettingsBuilder
                 if (t != null)
                     Prefab.ApplyLabel(t, label);
             }
-            Prefab.BindToggle(
-                enableToggle,
-                new Action<bool>(v => setting.SetEnabled(enableToggle.isOn))
-            );
         }
         else
         {
@@ -372,7 +346,7 @@ public class SettingsBuilder
         }
         BindRadioComponents(convToggles, setting);
         ModSettings.Trace(
-            "BindRadio " + groupPanel + " subscribed " + setting.OptionNames.Length + " options"
+            "BindRadio " + groupPanel + " bound (no UnityAction) " + setting.OptionNames.Length + " options"
         );
         BindCount++;
     }
@@ -396,21 +370,10 @@ public class SettingsBuilder
 
         for (int i = 0; i < toggles.Length; i++)
         {
-            int idx = i;
-            var toggle = toggles[idx];
+            var toggle = toggles[i];
             if (toggle == null)
                 continue;
-            toggle.isOn = setting.IsSelected(idx);
-            Prefab.BindToggle(
-                toggle,
-                new Action<bool>(v =>
-                {
-                    if (syncing)
-                        return;
-                    setting.Select(idx, toggle.isOn);
-                    syncToggles();
-                })
-            );
+            toggle.isOn = setting.IsSelected(i);
         }
 
         setting.Changed += syncToggles;
@@ -453,15 +416,6 @@ public class SettingsBuilder
         ApplyLabel(panelName, name, label);
 
         bool syncing = false;
-        Prefab.BindDropdown(
-            dropdown,
-            new Action<int>(v =>
-            {
-                if (syncing)
-                    return;
-                setting.Set(v);
-            })
-        );
         setting.applyOptions = opts => ApplyDropdownOptions(dropdown, opts);
         setting.Changed += val =>
         {
@@ -474,7 +428,7 @@ public class SettingsBuilder
         ModSettings.Trace(
             "BindDropdown "
                 + name
-                + " subscribed, value="
+                + " bound (no UnityAction), value="
                 + dropdown.value
                 + " options="
                 + setting.Options.Length
@@ -498,15 +452,6 @@ public class SettingsBuilder
                 Prefab.ApplyLabel(text, label);
         }
         bool syncing = false;
-        Prefab.BindDropdown(
-            dropdown,
-            new Action<int>(v =>
-            {
-                if (syncing)
-                    return;
-                setting.Set(v);
-            })
-        );
         setting.applyOptions = opts => ApplyDropdownOptions(dropdown, opts);
         setting.Changed += val =>
         {
@@ -611,6 +556,7 @@ public class SettingsBuilder
     }
 
     // resetBtn null = no reset UI. rowLabelText null = caller has no separate label control.
+    
     private void BindKeybindComponents(
         Button captureBtn,
         Button resetBtn,
@@ -648,33 +594,7 @@ public class SettingsBuilder
         };
 
         int captureId = captureBtn.GetInstanceID();
-        Prefab.BindButton(
-            captureBtn,
-            new Action(() =>
-            {
-                ModSettings.Trace("Keybind capture started: id=" + captureId);
-                if (displayText != null)
-                    displayText.text = KeybindStrings.CapturePrompt;
-                KeybindCapture.Begin(setting, displayText);
-            })
-        );
-
-        if (resetBtn != null)
-        {
-            Prefab.BindButton(
-                resetBtn,
-                new Action(() =>
-                {
-                    ModSettings.Trace(
-                        "Keybind reset id=" + captureId + " -> " + setting.DefaultValue
-                    );
-                    KeybindCapture.Cancel();
-                    setting.ResetToDefault();
-                })
-            );
-        }
-
-        ModSettings.Trace("BindKeybind id=" + captureId + " subscribed, value=" + setting.Value);
+        ModSettings.Trace("BindKeybind id=" + captureId + " bound (no UnityAction), value=" + setting.Value);
     }
 
     public void BindButton(
@@ -720,15 +640,7 @@ public class SettingsBuilder
             }
         }
 
-        Prefab.BindButton(
-            btn,
-            new Action(() =>
-            {
-                ModSettings.Trace("Button listener fired: name=" + name);
-                binding.Invoke();
-            })
-        );
-        ModSettings.Trace("BindButton " + name + " subscribed");
+        ModSettings.Trace("BindButton " + name + " bound (no UnityAction)");
         BindCount++;
     }
 
@@ -748,26 +660,8 @@ public class SettingsBuilder
         string name = "Toggle_" + prefix + panelName;
         int toggleId = toggle.GetInstanceID();
         ApplyLabel(panelName, name, label);
-        Prefab.BindToggle(
-            toggle,
-            new Action<bool>(v =>
-            {
-                bool actual = toggle.isOn;
-                ModSettings.Trace(
-                    "Toggle listener fired: name="
-                        + name
-                        + " v="
-                        + v
-                        + " toggle.isOn="
-                        + actual
-                        + " id="
-                        + toggleId
-                );
-                setter(actual);
-            })
-        );
         ModSettings.Trace(
-            "BindToggle " + name + " subscribed, isOn=" + toggle.isOn + " id=" + toggleId
+            "BindToggle " + name + " bound (no UnityAction), isOn=" + toggle.isOn + " id=" + toggleId
         );
     }
 

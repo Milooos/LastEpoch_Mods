@@ -568,52 +568,69 @@ public class Skills_AutoCast : MonoBehaviour
 
     static void UpdateIconShine()
     {
-        var icons = AbilityBarIcon.all;
-        if (icons == null)
-            return;
-
-        float t = (Mathf.Sin(Time.time * 5f) + 1f) * 0.5f;
-        float liveScale = Mathf.Lerp(0.92f, 1.07f, t);
-        var liveTint = new Color(1f, Mathf.Lerp(1f, 0.75f, t), Mathf.Lerp(1f, 0.4f, t), 1f);
-        var armedTint = new Color(0.55f, 0.75f, 1f, Mathf.Lerp(0.55f, 0.85f, t));
-
-        bool[] armedArr = null;
-        if (isSuspended)
-            autocastByForm.TryGetValue(lastFormKey, out armedArr);
-
-        for (int i = 0; i < icons.Count; i++)
+        try
         {
-            var barIcon = icons[i];
-            if (barIcon.IsNullOrDestroyed())
-                continue;
+            var icons = AbilityBarIcon.all;
+            if (icons == null)
+                return;
 
-            int slot = barIcon.abilityNumber - 1;
-            if (slot < 0 || slot >= SlotCount)
-            {
-                barIcon.transform.localScale = Vector3.one;
-                barIcon.icon.color = Color.white;
-                continue;
-            }
+            float t = (Mathf.Sin(Time.time * 5f) + 1f) * 0.5f;
+            float liveScale = Mathf.Lerp(0.92f, 1.07f, t);
+            var liveTint = new Color(1f, Mathf.Lerp(1f, 0.75f, t), Mathf.Lerp(1f, 0.4f, t), 1f);
+            var armedTint = new Color(0.55f, 0.75f, 1f, Mathf.Lerp(0.55f, 0.85f, t));
 
-            bool live = skills[slot].autocastOn;
-            bool armed = !live && armedArr != null && armedArr[slot];
+            bool[] armedArr = null;
+            if (isSuspended && autocastByForm != null)
+                autocastByForm.TryGetValue(lastFormKey, out armedArr);
 
-            if (live)
+            for (int i = 0; i < icons.Count; i++)
             {
-                barIcon.transform.localScale = new Vector3(liveScale, liveScale, 1f);
-                barIcon.icon.color = liveTint;
-            }
-            else if (armed)
-            {
-                barIcon.transform.localScale = Vector3.one;
-                barIcon.icon.color = armedTint;
-            }
-            else
-            {
-                barIcon.transform.localScale = Vector3.one;
-                barIcon.icon.color = Color.white;
+                var barIcon = icons[i];
+                if (barIcon.IsNullOrDestroyed())
+                    continue;
+
+                var tr = barIcon.transform;
+                var iconGraphic = barIcon.icon;
+                bool hasIcon = !iconGraphic.IsNullOrDestroyed();
+                bool hasTr = !tr.IsNullOrDestroyed();
+
+                int slot = barIcon.abilityNumber - 1;
+                if (slot < 0 || slot >= SlotCount || skills == null || slot >= skills.Length)
+                {
+                    if (hasTr)
+                        tr.localScale = Vector3.one;
+                    if (hasIcon)
+                        iconGraphic.color = Color.white;
+                    continue;
+                }
+
+                bool live = skills[slot].autocastOn;
+                bool armed = !live && armedArr != null && slot < armedArr.Length && armedArr[slot];
+
+                if (live)
+                {
+                    if (hasTr)
+                        tr.localScale = new Vector3(liveScale, liveScale, 1f);
+                    if (hasIcon)
+                        iconGraphic.color = liveTint;
+                }
+                else if (armed)
+                {
+                    if (hasTr)
+                        tr.localScale = Vector3.one;
+                    if (hasIcon)
+                        iconGraphic.color = armedTint;
+                }
+                else
+                {
+                    if (hasTr)
+                        tr.localScale = Vector3.one;
+                    if (hasIcon)
+                        iconGraphic.color = Color.white;
+                }
             }
         }
+        catch { }
     }
 
     [HarmonyPatch(typeof(UseAbilityProcessor), nameof(UseAbilityProcessor.UseBarAbilityCommand))]

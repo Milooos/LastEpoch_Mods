@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LastEpoch_Hud.Scripts.Core.ModUI;
 using LastEpoch_Hud.Scripts.ModUI.Settings;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Shell;
@@ -17,11 +18,19 @@ internal sealed class HudActionCard : IHudSearchPage
         public Action Click;
     }
 
+    private sealed class ButtonBinding
+    {
+        public Button Control;
+        public Action Click;
+    }
+
     private readonly GameObject root;
     private readonly Font font;
     private readonly string title;
     private readonly List<(Definition Definition, GameObject Root)> rows = new();
+    private readonly List<ButtonBinding> buttonBindings = new();
     private readonly List<HudSearchEntry> searchEntries = new();
+    private GameObject _lastSelectedObject;
     private bool searchActive;
 
     public HudPageId PageId { get; }
@@ -129,6 +138,37 @@ internal sealed class HudActionCard : IHudSearchPage
         return new HudActionCard(parent, font, pageId, rootName, title, definitions);
     }
 
+    /// <summary>Polls button clicks via EventSystem without relying on UnityAction delegates.</summary>
+    public void PollButtons()
+    {
+        if (root.IsNullOrDestroyed() || !root.activeInHierarchy || buttonBindings.Count == 0)
+            return;
+
+        EventSystem events = EventSystem.current;
+        if (events.IsNullOrDestroyed())
+            return;
+
+        GameObject selected = events.currentSelectedGameObject;
+        if (selected == _lastSelectedObject)
+            return;
+
+        _lastSelectedObject = selected;
+        if (selected.IsNullOrDestroyed())
+            return;
+
+        for (int i = 0; i < buttonBindings.Count; i++)
+        {
+            ButtonBinding binding = buttonBindings[i];
+            if (!binding.Control.IsNullOrDestroyed() && binding.Control.gameObject == selected)
+            {
+                events.SetSelectedGameObject(null);
+                _lastSelectedObject = null;
+                binding.Click?.Invoke();
+                break;
+            }
+        }
+    }
+
     public void Show()
     {
         if (!root.IsNullOrDestroyed())
@@ -180,7 +220,10 @@ internal sealed class HudActionCard : IHudSearchPage
         var button = buttonObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.colors = HudTheme.ActionButtonColors(HudTheme.Surface, HudTheme.Selection);
-        Prefab.BindButton(button, definition.Click);
+        if (definition.Click != null)
+        {
+            buttonBindings.Add(new ButtonBinding { Control = button, Click = definition.Click });
+        }
 
         var label = TextNode(buttonObject, "Label", definition.Label, HudTheme.BodyFontSize);
         Stretch(label.GetComponent<RectTransform>());

@@ -9,7 +9,7 @@ using LastEpoch_Hud.Scripts.Mods.Items.CustomItems.Headhunter.Probe;
 using LastEpoch_Hud.Scripts.ModUI;
 using MelonLoader;
 using UnityEngine;
-using UnityEngine.SceneManagement;
+
 
 namespace LastEpoch_Hud.Scripts.Mods.Items.CustomItems.Headhunter;
 
@@ -27,20 +27,15 @@ public class Items_HeadHunter : MonoBehaviour
     public Items_HeadHunter(System.IntPtr ptr)
         : base(ptr) { }
 
+    private static Actor _lastPlayerActor = null;
+    private static int _fallbackSceneCounter = 0;
+
     private void Awake()
     {
         HeadhunterConfigLoader.Load();
-        SceneManager.add_sceneLoaded(new System.Action<Scene, LoadSceneMode>(OnSceneLoaded));
     }
 
-    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        HeadhunterIconLoads.AllowRetry();
-        EnterActiveScene(SceneManager.GetActiveScene());
-        ResetRunIfCharacterExit(scene.name);
-    }
-
-    /// <summary>Enters the active scene when the game switched it without a load event.</summary>
+    /// <summary>Polls player/world transition safely without calling SceneManager.GetActiveScene().</summary>
     private static void PollActiveScene(double now)
     {
         if (!_scenePoll.IsDue(now))
@@ -48,40 +43,39 @@ public class Items_HeadHunter : MonoBehaviour
             return;
         }
 
-        Scene scene = SceneManager.GetActiveScene();
-        if (!_sceneGate.IsNew(scene.handle))
+        Actor currentPlayer = Refs_Manager.player_actor.IsNullOrDestroyed()
+            ? null
+            : Refs_Manager.player_actor;
+
+        if (currentPlayer == _lastPlayerActor)
         {
             return;
         }
 
-        EnterActiveScene(scene);
-    }
+        bool exitedCharacter = (_lastPlayerActor != null && currentPlayer == null);
+        _lastPlayerActor = currentPlayer;
 
-    /// <summary>Re-evaluates the zone pause and probe once per newly active scene.</summary>
-    private static void EnterActiveScene(Scene scene)
-    {
-        string name = scene.name;
-        if (!_sceneGate.TryEnter(scene.handle, name))
+        HeadhunterIconLoads.AllowRetry();
+
+        if (exitedCharacter)
         {
+            HeadhunterBuffClearer.ClearAll(HeadhunterConfigLoader.Resolved);
+            if (ModSettings.Debug.Enabled.Value)
+            {
+                Main.logger_instance?.Msg("Headhunter run state reset");
+            }
             return;
         }
 
-        HeadhunterTimerPause.OnActiveSceneChanged(name, Time.unscaledTime);
-        HeadhunterProbe.OnActiveSceneChanged(name, Time.unscaledTime);
-    }
-
-    /// <summary>Clears the HH run on login/character select.</summary>
-    private static void ResetRunIfCharacterExit(string sceneName)
-    {
-        if (!HeadhunterRunReset.IsCharacterExit(sceneName))
+        if (currentPlayer != null)
         {
-            return;
-        }
-
-        HeadhunterBuffClearer.ClearAll(HeadhunterConfigLoader.Resolved);
-        if (ModSettings.Debug.Enabled.Value)
-        {
-            Main.logger_instance?.Msg("Headhunter run state reset");
+            _fallbackSceneCounter++;
+            string safeSceneName = $"ActiveWorld_{_fallbackSceneCounter}";
+            if (_sceneGate.TryEnter(_fallbackSceneCounter, safeSceneName))
+            {
+                HeadhunterTimerPause.OnActiveSceneChanged(safeSceneName, Time.unscaledTime);
+                HeadhunterProbe.OnActiveSceneChanged(safeSceneName, Time.unscaledTime);
+            }
         }
     }
 
@@ -98,6 +92,7 @@ public class Items_HeadHunter : MonoBehaviour
         HeadhunterProbe.Tick(Time.unscaledTime);
         MonsterModDump.Tick(Time.unscaledTime);
     }
+
 
     private static CustomUniqueDefinition CreateDefinition()
     {

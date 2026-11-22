@@ -35,6 +35,10 @@ internal static class ForceDropModel
     private static List<ForceDropRarity> _rarityOptions = new();
     private static List<ForceDropItemOption> _itemOptions = new();
 
+    private static int _lastTypeIndex = -1;
+    private static int _lastRarityIndex = -1;
+    private static int _lastItemIndex = -1;
+
     public static void GetRefs(GameObject hud)
     {
         _legacyRoot = Functions.GetChild(hud, "Content");
@@ -58,34 +62,19 @@ internal static class ForceDropModel
             leftBaseContent,
             "Type",
             "Dropdown_Items_ForceDrop_Type",
-            new System.Action<int>(
-                (_) =>
-                {
-                    SelectType();
-                }
-            )
+            null
         );
         RarityDropdown = Functions.Get_DopboxInPanel(
             leftBaseContent,
             "Rarity",
             "Dropdown_Items_ForceDrop_Rarity",
-            new System.Action<int>(
-                (_) =>
-                {
-                    SelectRarity();
-                }
-            )
+            null
         );
         ItemsDropdown = Functions.Get_DopboxInPanel(
             leftBaseContent,
             "Item",
             "Dropdown_Items_ForceDrop_Item",
-            new System.Action<int>(
-                (_) =>
-                {
-                    SelectItem();
-                }
-            )
+            null
         );
         if (TypeDropdown.IsNullOrDestroyed())
         {
@@ -103,6 +92,54 @@ internal static class ForceDropModel
             !TypeDropdown.IsNullOrDestroyed()
             && !RarityDropdown.IsNullOrDestroyed()
             && !ItemsDropdown.IsNullOrDestroyed();
+
+        _lastTypeIndex = !TypeDropdown.IsNullOrDestroyed() ? TypeDropdown.value : -1;
+        _lastRarityIndex = !RarityDropdown.IsNullOrDestroyed() ? RarityDropdown.value : -1;
+        _lastItemIndex = !ItemsDropdown.IsNullOrDestroyed() ? ItemsDropdown.value : -1;
+    }
+
+    /// <summary>Synchronizes dropdown index changes without relying on UnityEvent&lt;int&gt; callbacks.</summary>
+    public static void PollDropdownSelections()
+    {
+        if (!Initialized || !TypeInitialized)
+        {
+            return;
+        }
+
+        if (!TypeDropdown.IsNullOrDestroyed())
+        {
+            int currentType = TypeDropdown.value;
+            if (currentType != _lastTypeIndex)
+            {
+                _lastTypeIndex = currentType;
+                SelectType();
+                _lastRarityIndex = !RarityDropdown.IsNullOrDestroyed() ? RarityDropdown.value : -1;
+                _lastItemIndex = !ItemsDropdown.IsNullOrDestroyed() ? ItemsDropdown.value : -1;
+                return;
+            }
+        }
+
+        if (!RarityDropdown.IsNullOrDestroyed())
+        {
+            int currentRarity = RarityDropdown.value;
+            if (currentRarity != _lastRarityIndex)
+            {
+                _lastRarityIndex = currentRarity;
+                SelectRarity();
+                _lastItemIndex = !ItemsDropdown.IsNullOrDestroyed() ? ItemsDropdown.value : -1;
+                return;
+            }
+        }
+
+        if (!ItemsDropdown.IsNullOrDestroyed())
+        {
+            int currentItem = ItemsDropdown.value;
+            if (currentItem != _lastItemIndex)
+            {
+                _lastItemIndex = currentItem;
+                SelectItem();
+            }
+        }
     }
 
     /// <summary>Hides every prefab child of the Force Drop page once.</summary>
@@ -152,12 +189,15 @@ internal static class ForceDropModel
             TypeDropdown.options = options;
             _typeOptions = types;
             TypeDropdown.value = 0;
+            _lastTypeIndex = 0;
 
             RarityDropdown.ClearOptions();
             RarityDropdown.enabled = false;
+            _lastRarityIndex = !RarityDropdown.IsNullOrDestroyed() ? RarityDropdown.value : -1;
 
             ItemsDropdown.ClearOptions();
             ItemsDropdown.enabled = false;
+            _lastItemIndex = !ItemsDropdown.IsNullOrDestroyed() ? ItemsDropdown.value : -1;
 
             TypeInitialized = true;
         }
@@ -179,6 +219,8 @@ internal static class ForceDropModel
             : -1;
         UpdateRarity();
         UpdateItems();
+        _lastRarityIndex = !RarityDropdown.IsNullOrDestroyed() ? RarityDropdown.value : -1;
+        _lastItemIndex = !ItemsDropdown.IsNullOrDestroyed() ? ItemsDropdown.value : -1;
     }
 
     public static void UpdateRarity()
@@ -197,6 +239,7 @@ internal static class ForceDropModel
         _rarityOptions = rarities;
         RarityDropdown.enabled = rarities.Count > 0;
         RarityDropdown.value = 0;
+        _lastRarityIndex = 0;
         ItemRarity = -1;
     }
 
@@ -214,6 +257,7 @@ internal static class ForceDropModel
             ? ForceDropSelection.GameRarity(rarity)
             : -1;
         UpdateItems();
+        _lastItemIndex = !ItemsDropdown.IsNullOrDestroyed() ? ItemsDropdown.value : -1;
     }
 
     public static void UpdateItems()
@@ -234,6 +278,7 @@ internal static class ForceDropModel
             ItemsDropdown.enabled = false;
             _itemOptions.Clear();
             ItemsDropdown.value = 0;
+            _lastItemIndex = 0;
             return;
         }
         List<ForceDropItemOption> items = ForceDropSelection.Items(
@@ -251,6 +296,7 @@ internal static class ForceDropModel
         _itemOptions = items;
         ItemsDropdown.enabled = true;
         ItemsDropdown.value = 0;
+        _lastItemIndex = 0;
     }
 
     public static void SelectItem()

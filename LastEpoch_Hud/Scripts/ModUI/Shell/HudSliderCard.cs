@@ -5,7 +5,6 @@ using Il2CppTMPro;
 using LastEpoch_Hud.Scripts.Core.ModUI;
 using LastEpoch_Hud.Scripts.ModUI.Settings;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Shell;
@@ -35,6 +34,7 @@ internal sealed class HudSliderCard : IHudSearchPage
         public Slider Slider;
         public TMP_InputField Input;
         public Toggle Toggle;
+        public bool WasInputFocused;
     }
 
     private readonly List<Row> rows = new();
@@ -196,6 +196,33 @@ internal sealed class HudSliderCard : IHudSearchPage
         return new HudSliderCard(parent, hud, font, pageId, rootName, title, definitions);
     }
 
+    /// <summary>Polls numeric slider input commits without relying on UnityAction callbacks.</summary>
+    public void PollInputs()
+    {
+        if (root.IsNullOrDestroyed() || !root.activeInHierarchy)
+            return;
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Row row = rows[i];
+            if (row.Input.IsNullOrDestroyed())
+                continue;
+
+            bool focused = row.Input.isFocused;
+            bool submitKey =
+                focused
+                && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter));
+            bool lostFocus = row.WasInputFocused && !focused;
+
+            if (submitKey || lostFocus)
+            {
+                CommitInput(row, row.Input.text ?? string.Empty);
+            }
+
+            row.WasInputFocused = focused;
+        }
+    }
+
     public void Show()
     {
         if (root.IsNullOrDestroyed())
@@ -287,11 +314,6 @@ internal sealed class HudSliderCard : IHudSearchPage
                         row.Definition.WriteEnabled?.Invoke(enabled);
                 }
             );
-        }
-        if (!input.IsNullOrDestroyed())
-        {
-            input.onEndEdit = new TMP_InputField.SubmitEvent();
-            input.onEndEdit.AddListener((UnityAction<string>)(text => CommitInput(row, text)));
         }
     }
 
@@ -443,7 +465,6 @@ internal sealed class HudSliderCard : IHudSearchPage
         }
         HudStyler.AddPrimaryBorder(clone, 1f);
         input.colors = HudTheme.ButtonColors(HudTheme.ControlBox, HudTheme.Selection);
-        input.onValueChanged.RemoveAllListeners();
         input.contentType = TMP_InputField.ContentType.DecimalNumber;
         input.characterLimit = 12;
         input.readOnly = false;

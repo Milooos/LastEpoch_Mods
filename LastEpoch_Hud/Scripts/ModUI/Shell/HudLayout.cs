@@ -3,6 +3,7 @@ using LastEpoch_Hud.Scripts.ModUI.Pages;
 using LastEpoch_Hud.Scripts.ModUI.Settings;
 using LastEpoch_Hud.Scripts.ModUI.Shell.Host;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Shell;
@@ -12,6 +13,8 @@ public static class HudLayout
 {
     private static GameObject boundHud;
     private static GameObject window;
+    private static Button closeButton;
+    private static GameObject lastSelectedObject;
     private static Font font;
     private static HudPageDefinition activePage;
 
@@ -25,6 +28,8 @@ public static class HudLayout
         HudSidebar.Reset();
         HudSearch.Reset();
         activePage = null;
+        closeButton = null;
+        lastSelectedObject = null;
         HudTheme.LoadPreferences();
         HudStyler.ResetFontBaselines();
         font = HudElements.FindFont(hud);
@@ -58,6 +63,25 @@ public static class HudLayout
         HudStyler.ApplyFontScale(window);
         HudSettingsPanel.Refresh();
         Main.logger_instance?.Msg("HudLayout: replacement navigation initialized");
+    }
+
+    /// <summary>Polls header button selection without relying on UnityAction callbacks.</summary>
+    public static void PollHeaderActions()
+    {
+        var events = EventSystem.current;
+        if (events.IsNullOrDestroyed())
+            return;
+
+        var selected = events.currentSelectedGameObject;
+        if (selected == lastSelectedObject)
+            return;
+
+        lastSelectedObject = selected;
+        if (selected.IsNullOrDestroyed() || closeButton.IsNullOrDestroyed())
+            return;
+
+        if (closeButton.gameObject == selected)
+            Close();
     }
 
     private static GameObject BuildWindow(GameObject hud)
@@ -120,7 +144,7 @@ public static class HudLayout
         var close = closeObject.AddComponent<Button>();
         close.targetGraphic = closeImage;
         close.colors = HudTheme.ButtonColors(HudTheme.Surface, HudTheme.SurfaceHover);
-        Prefab.BindButton(close, new Action(Close));
+        closeButton = close;
         var closeText = TextNode(closeObject, "Label", "X", 25);
         Stretch(closeText.GetComponent<RectTransform>());
         closeText.alignment = TextAnchor.MiddleCenter;

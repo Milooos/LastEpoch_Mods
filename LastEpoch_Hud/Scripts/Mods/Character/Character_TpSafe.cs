@@ -19,6 +19,7 @@ public class Character_TpSafe : MonoBehaviour
     bool previousEnabled;
     string pendingScene;
     float retryAfter;
+    Il2Cpp.Actor lastPlayerActor;
     public static Character_TpSafe instance { get; private set; }
 
     public Character_TpSafe(IntPtr ptr)
@@ -47,13 +48,24 @@ public class Character_TpSafe : MonoBehaviour
         // Track input even when blocked. Closing a menu while holding the key
         // must not act as a fresh press.
         wasHeld = held;
-        string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-        if (pendingScene != null && (scene != pendingScene || Time.unscaledTime >= retryAfter))
+
+        Il2Cpp.Actor currentPlayer = Refs_Manager.player_actor.IsNullOrDestroyed()
+            ? null
+            : Refs_Manager.player_actor;
+
+        bool playerChanged = currentPlayer != lastPlayerActor;
+        if (playerChanged)
+        {
+            lastPlayerActor = currentPlayer;
+        }
+
+        if (pendingScene != null && (playerChanged || Time.unscaledTime >= retryAfter))
             pendingScene = null;
-        if (!pressed || !enabled || string.IsNullOrEmpty(binding) || !CanRun(scene))
+
+        if (!pressed || !enabled || string.IsNullOrEmpty(binding) || !CanRun())
             return;
 
-        pendingScene = scene;
+        pendingScene = Destination;
         retryAfter = Time.unscaledTime + 10f;
         try
         {
@@ -67,7 +79,7 @@ public class Character_TpSafe : MonoBehaviour
         }
     }
 
-    bool CanRun(string scene)
+    bool CanRun()
     {
         if (
             !focused
@@ -78,7 +90,6 @@ public class Character_TpSafe : MonoBehaviour
             || pendingScene != null
             || Time.unscaledTime < retryAfter
             || !Scenes.IsGameScene()
-            || scene == Destination
             || Save_Manager.instance.IsNullOrDestroyed()
             || !Save_Manager.instance.initialized
             || Save_Manager.instance.data.IsNullOrDestroyed()

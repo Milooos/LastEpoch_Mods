@@ -6,33 +6,82 @@ namespace LastEpoch_Hud.Scripts.Mods.Character;
 
 public class Character_Materials
 {
-    public static void GetAllRunesX99()
+    private static void EnsureItemRefs()
     {
-        if (!Refs_Manager.item_list.IsNullOrDestroyed())
+        try
         {
-            GamePauseMenu.Resume(); //Close Hud
-            int item_type = 102;
-            ItemList.BaseNonEquipmentItem items = GetItemList(item_type);
-            if (!items.IsNullOrDestroyed())
+            if (Refs_Manager.item_list.IsNullOrDestroyed())
             {
-                foreach (ItemList.NonEquipmentItem item in items.subItems)
-                {
-                    ForceDrop(item_type, item.subTypeID, 99);
-                }
+                var inst = ItemList.get();
+                if (!inst.IsNullOrDestroyed())
+                    Refs_Manager.item_list = inst;
             }
         }
+        catch { }
+
+        try
+        {
+            if (Refs_Manager.ground_item_manager.IsNullOrDestroyed())
+            {
+                var inst = GroundItemManager.instance;
+                if (!inst.IsNullOrDestroyed())
+                    Refs_Manager.ground_item_manager = inst;
+            }
+        }
+        catch { }
+    }
+
+    public static void GetAllRunesX99()
+    {
+        SpawnNonEquipBatch(itemType: 102, quantity: 99, label: "Runes");
     }
 
     public static void GetAllGlyphsX99()
     {
-        if (!Refs_Manager.item_list.IsNullOrDestroyed())
+        SpawnNonEquipBatch(itemType: 103, quantity: 99, label: "Glyphs");
+    }
+
+    public static void GetAllShardsX10()
+    {
+        SpawnNonEquipBatch(itemType: 101, quantity: 10, label: "Shards");
+    }
+
+    private static void SpawnNonEquipBatch(int itemType, int quantity, string label)
+    {
+        try
         {
-            GamePauseMenu.Resume(); //Close Hud
-            int item_type = 103;
-            foreach (ItemList.NonEquipmentItem item in GetItemList(item_type).subItems)
+            EnsureItemRefs();
+            if (Refs_Manager.item_list.IsNullOrDestroyed())
             {
-                ForceDrop(item_type, item.subTypeID, 99);
+                Main.logger_instance?.Error($"Character_Materials : Itemlist is null ({label})");
+                return;
             }
+
+            var items = GetItemList(itemType);
+            if (items.IsNullOrDestroyed() || items.subItems == null)
+            {
+                Main.logger_instance?.Error($"Character_Materials : No subItems for {label} (type={itemType})");
+                return;
+            }
+
+            GamePauseMenu.Resume(); // Close Hud
+
+            int spawned = 0;
+            for (int i = 0; i < items.subItems.Count; i++)
+            {
+                var sub = items.subItems[i];
+                if (sub.IsNullOrDestroyed())
+                    continue;
+
+                ForceDrop(itemType, sub.subTypeID, quantity);
+                spawned++;
+            }
+
+            Main.logger_instance?.Msg($"Character_Materials : Spawned {label} ({spawned} subtypes x{quantity})");
+        }
+        catch (System.Exception ex)
+        {
+            Main.logger_instance?.Error($"Character_Materials : {label} failed: {ex.Message}");
         }
     }
 
@@ -63,26 +112,21 @@ public class Character_Materials
         }
     }
 
-    public static void GetAllShardsX10()
-    {
-        if (!Refs_Manager.item_list.IsNullOrDestroyed())
-        {
-            GamePauseMenu.Resume(); //Close Hud
-            int item_type = 101;
-            foreach (ItemList.NonEquipmentItem item in GetItemList(item_type).subItems)
-            {
-                ForceDrop(item_type, item.subTypeID, 10);
-            }
-        }
-    }
 
     private static void ForceDrop(int type, int subtype, int quantity)
     {
-        if (
-            (!Refs_Manager.ground_item_manager.IsNullOrDestroyed())
-            && (!Refs_Manager.player_actor.IsNullOrDestroyed())
-        )
+        try
         {
+            EnsureItemRefs();
+            if (
+                Refs_Manager.ground_item_manager.IsNullOrDestroyed()
+                || Refs_Manager.player_actor.IsNullOrDestroyed()
+            )
+            {
+                Main.logger_instance?.Error("Ground Item Manager or Player Actor Not Found");
+                return;
+            }
+
             var item = new ItemDataUnpacked
             {
                 LvlReq = 0,
@@ -95,19 +139,26 @@ public class Character_Materials
             };
             item.RefreshIDAndValues();
             ItemData final_item = item.TryCast<ItemData>();
+            if (final_item.IsNullOrDestroyed())
+            {
+                Main.logger_instance?.Error($"ForceDrop : TryCast<ItemData> returned null for type={type}, subType={subtype}");
+                return;
+            }
+
+            var pos = Refs_Manager.player_actor.position();
             for (int i = 0; i < quantity; i++)
             {
                 ModItemDrop.Drop(
                     Refs_Manager.ground_item_manager,
                     Refs_Manager.player_actor,
                     final_item,
-                    Refs_Manager.player_actor.position()
+                    pos
                 );
             }
         }
-        else
+        catch (System.Exception ex)
         {
-            Main.logger_instance?.Error("Ground Item Manager Not Found");
+            Main.logger_instance?.Error($"ForceDrop failed (type={type}, subType={subtype}): {ex.Message}");
         }
     }
 

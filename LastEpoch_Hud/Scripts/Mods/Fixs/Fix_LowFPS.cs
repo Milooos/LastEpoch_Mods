@@ -65,12 +65,11 @@ public class Fix_LowFPS : MonoBehaviour
                     Refs_Manager.game_uibase.openMenu(false);
                 }
                 else if (fixing)
+
                 {
                     fixing = false;
                     need_fix = false;
-                    GamePauseMenu.ResumeButton.onClick.Invoke();
-                    //Hud_Manager.hud_object.active = true;
-                    //Init();
+                    GamePauseMenu.Resume();
                     check_fps = true;
                 }
             }

@@ -6,7 +6,7 @@ using LastEpoch_Hud.Scripts.Core.ModUI;
 using LastEpoch_Hud.Scripts.ModUI.Keybind;
 using LastEpoch_Hud.Scripts.ModUI.Settings;
 using UnityEngine;
-using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Shell;
@@ -43,6 +43,12 @@ internal sealed class HudFormPage : IHudSearchPage
         public readonly List<SearchItem> Items = new();
     }
 
+    private sealed class ButtonBinding
+    {
+        public Button Control;
+        public Action Click;
+    }
+
     private sealed class ToggleBinding
     {
         public Toggle Control;
@@ -53,6 +59,8 @@ internal sealed class HudFormPage : IHudSearchPage
     {
         public Slider Control;
         public TMP_InputField Input;
+        public string LastInputText = string.Empty;
+        public bool WasInputFocused;
         public Func<float> Read;
         public Action<float> Write;
         public float Minimum;
@@ -63,6 +71,9 @@ internal sealed class HudFormPage : IHudSearchPage
     private sealed class DropdownBinding
     {
         public Dropdown Control;
+        public string Id;
+        public int LastValue;
+        public Action<int> Write;
         public Func<int> Read;
     }
 
@@ -90,12 +101,14 @@ internal sealed class HudFormPage : IHudSearchPage
     private readonly List<ActionSearchGroup> actionSearchGroups = new();
     private readonly List<HudSearchEntry> searchEntries = new();
     private readonly Dictionary<GameObject, SearchItem> searchItemsByRoot = new();
+    private readonly List<ButtonBinding> buttonBindings = new();
     private readonly List<ToggleBinding> toggles = new();
     private readonly List<SliderBinding> sliders = new();
     private readonly List<DropdownBinding> dropdowns = new();
     private readonly List<VisibilityBinding> visibility = new();
     private readonly List<KeybindBinding> keybinds = new();
     private Dropdown _dropdownTemplate;
+    private GameObject _lastSelectedObject;
     private bool refreshing;
     private bool searchActive;
 
@@ -192,6 +205,104 @@ internal sealed class HudFormPage : IHudSearchPage
         return new HudFormPage(parent, hud, font, pageId, rootName);
     }
 
+    /// <summary>Polls buttons, dropdowns and slider inputs without relying on UnityAction delegates.</summary>
+    public void PollControls()
+    {
+        if (root.IsNullOrDestroyed() || !root.activeInHierarchy)
+            return;
+
+        PollButtons();
+        PollDropdowns();
+        PollSliderInputs();
+    }
+
+    private void PollButtons()
+    {
+        if (buttonBindings.Count == 0)
+            return;
+
+        EventSystem events = EventSystem.current;
+        if (events.IsNullOrDestroyed())
+            return;
+
+        GameObject selected = events.currentSelectedGameObject;
+        if (selected == _lastSelectedObject)
+            return;
+
+        _lastSelectedObject = selected;
+        if (selected.IsNullOrDestroyed())
+            return;
+
+        for (int i = 0; i < buttonBindings.Count; i++)
+        {
+            ButtonBinding binding = buttonBindings[i];
+            if (!binding.Control.IsNullOrDestroyed() && binding.Control.gameObject == selected)
+            {
+                events.SetSelectedGameObject(null);
+                _lastSelectedObject = null;
+                binding.Click?.Invoke();
+                break;
+            }
+        }
+    }
+
+    private void PollDropdowns()
+    {
+        for (int i = 0; i < dropdowns.Count; i++)
+        {
+            DropdownBinding binding = dropdowns[i];
+            if (binding.Control.IsNullOrDestroyed())
+                continue;
+
+            int current = binding.Control.value;
+            if (current != binding.LastValue)
+            {
+                binding.LastValue = current;
+                if (refreshing)
+                {
+                    ModSettings.Trace(
+                        "HudFormPage: dropdown " + binding.Id + " change skipped while refreshing"
+                    );
+                    continue;
+                }
+
+                binding.Write?.Invoke(current);
+            }
+        }
+    }
+
+    private void PollSliderInputs()
+    {
+        for (int i = 0; i < sliders.Count; i++)
+        {
+            SliderBinding binding = sliders[i];
+            if (binding.Input.IsNullOrDestroyed())
+                continue;
+
+            string currentText = binding.Input.text ?? string.Empty;
+            bool focused = binding.Input.isFocused;
+            bool submitKey =
+                focused
+                && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter));
+            bool lostFocus = binding.WasInputFocused && !focused;
+
+            if (submitKey || lostFocus)
+            {
+                CommitInput(binding, currentText);
+            }
+
+            binding.LastInputText = binding.Input.text ?? string.Empty;
+            binding.WasInputFocused = focused;
+        }
+    }
+
+    private void BindClick(Button button, Action click)
+    {
+        if (button.IsNullOrDestroyed() || click == null)
+            return;
+        buttonBindings.Add(new ButtonBinding { Control = button, Click = click });
+    }
+
     public Card AddCard(string id, string title)
     {
         var cardObject = Node(content, "Card_" + id);
@@ -242,7 +353,7 @@ internal sealed class HudFormPage : IHudSearchPage
         indicatorRect.anchorMax = Vector2.one;
         indicatorRect.pivot = new Vector2(1f, 0.5f);
         indicatorRect.offsetMin = new Vector2(-42f, 0f);
-        indicatorRect.offsetMax = Vector2.zero;
+        indicatorRect.offsetMax = new Vector2(0f, 0f);
         indicator.alignment = TextAnchor.MiddleCenter;
 
         var divider = Node(header, "TitleDivider");
@@ -341,8 +452,7 @@ internal sealed class HudFormPage : IHudSearchPage
         var button = buttonObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.colors = HudTheme.ActionButtonColors(HudTheme.Surface, HudTheme.Selection);
-        if (click != null)
-            Prefab.BindButton(button, click);
+        BindClick(button, click);
         var text = TextNode(buttonObject, "Label", label, HudTheme.BodyFontSize);
         Stretch(text.GetComponent<RectTransform>());
         text.alignment = TextAnchor.MiddleCenter;
@@ -387,15 +497,15 @@ internal sealed class HudFormPage : IHudSearchPage
         var clear = KeybindButton(row, "Clear", 0.83f, 1f);
         var clearText = clear.GetComponentInChildren<Text>(true);
         LocaleRegistry.Apply(clearText, resetLabel);
-        Prefab.BindButton(
+        BindClick(
             capture,
-            new Action(() =>
+            () =>
             {
                 display.text = LocaleRegistry.Translate(KeybindStrings.CapturePrompt);
                 KeybindCapture.Begin(setting, display);
-            })
+            }
         );
-        Prefab.BindButton(clear, new Action(setting.ResetToDefault));
+        BindClick(clear, setting.ResetToDefault);
         setting.Changed += value =>
         {
             if (!display.IsNullOrDestroyed())
@@ -624,6 +734,7 @@ internal sealed class HudFormPage : IHudSearchPage
         Transform body = card.Body.transform;
         HudStyler.ForgetFontBaselines(card.Body);
         Unhook(body);
+        buttonBindings.RemoveAll(b => IsUnder(b.Control, body));
         toggles.RemoveAll(b => IsUnder(b.Control, body));
         sliders.RemoveAll(b => IsUnder(b.Control, body));
         dropdowns.RemoveAll(b => IsUnder(b.Control, body));
@@ -676,7 +787,7 @@ internal sealed class HudFormPage : IHudSearchPage
         }
         HudStyler.AddPrimaryBorder(clone, 1f);
         input.colors = HudTheme.ButtonColors(HudTheme.ControlBox, HudTheme.Selection);
-        input.onValueChanged.RemoveAllListeners();
+        
         input.contentType = TMP_InputField.ContentType.DecimalNumber;
         input.characterLimit = 12;
         input.readOnly = false;
@@ -885,13 +996,6 @@ internal sealed class HudFormPage : IHudSearchPage
         sliders.Add(binding);
         Register(card, label, row);
         SliderHook.Register(slider, value => SliderChanged(binding, value));
-        if (!binding.Input.IsNullOrDestroyed())
-        {
-            binding.Input.onEndEdit = new TMP_InputField.SubmitEvent();
-            binding.Input.onEndEdit.AddListener(
-                (UnityAction<string>)(text => CommitInput(binding, text))
-            );
-        }
         return slider;
     }
 
@@ -915,6 +1019,11 @@ internal sealed class HudFormPage : IHudSearchPage
         try
         {
             SettingsBuilder.ApplyDropdownOptions(dropdown, options);
+            DropdownBinding binding = FindDropdown(dropdown);
+            if (binding != null)
+            {
+                binding.LastValue = dropdown.value;
+            }
         }
         finally
         {
@@ -933,6 +1042,18 @@ internal sealed class HudFormPage : IHudSearchPage
         return _dropdownTemplate;
     }
 
+    private DropdownBinding FindDropdown(Dropdown control)
+    {
+        for (int i = 0; i < dropdowns.Count; i++)
+        {
+            if (dropdowns[i].Control == control)
+            {
+                return dropdowns[i];
+            }
+        }
+        return null;
+    }
+
     private Dropdown AddDropdownRow(
         Card card,
         string id,
@@ -948,7 +1069,7 @@ internal sealed class HudFormPage : IHudSearchPage
         labelRect.anchorMin = Vector2.zero;
         labelRect.anchorMax = new Vector2(0.38f, 1f);
         labelRect.offsetMin = new Vector2(6f, 0f);
-        labelRect.offsetMax = Vector2.zero;
+        labelRect.offsetMax = new Vector2(0f, 0f);
         labelText.alignment = TextAnchor.MiddleLeft;
 
         if (template.IsNullOrDestroyed())
@@ -964,7 +1085,7 @@ internal sealed class HudFormPage : IHudSearchPage
         clone.name = "Control";
         clone.SetActive(true);
         var dropdown = clone.GetComponent<Dropdown>();
-        dropdown.onValueChanged.RemoveAllListeners();
+        
         var rect = clone.GetComponent<RectTransform>();
         rect.anchorMin = new Vector2(0.38f, 0.5f);
         rect.anchorMax = new Vector2(1f, 0.5f);
@@ -993,23 +1114,16 @@ internal sealed class HudFormPage : IHudSearchPage
             text.fontSize = HudTheme.ValueFontSize;
         }
         HudStyler.ApplyDropdown(dropdown);
-        Prefab.BindDropdown(
-            dropdown,
-            new Action<int>(_ =>
+        dropdowns.Add(
+            new DropdownBinding
             {
-                if (refreshing)
-                {
-                    ModSettings.Trace(
-                        "HudFormPage: dropdown " + id + " change skipped while refreshing"
-                    );
-                    return;
-                }
-
-                // The Il2Cpp event argument is unreliable; read the control's own index.
-                write?.Invoke(dropdown.value);
-            })
+                Control = dropdown,
+                Id = id,
+                LastValue = dropdown.value,
+                Write = write,
+                Read = read,
+            }
         );
-        dropdowns.Add(new DropdownBinding { Control = dropdown, Read = read });
         Register(card, label, row);
         return dropdown;
     }
@@ -1157,6 +1271,7 @@ internal sealed class HudFormPage : IHudSearchPage
                     0,
                     Mathf.Max(0, binding.Control.options.Count - 1)
                 );
+                binding.LastValue = binding.Control.value;
                 binding.Control.RefreshShownValue();
             }
             foreach (var binding in visibility)
@@ -1265,8 +1380,7 @@ internal sealed class HudFormPage : IHudSearchPage
         var button = buttonObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.colors = HudTheme.ActionButtonColors(HudTheme.Surface, HudTheme.Selection);
-        if (click != null)
-            Prefab.BindButton(button, click);
+        BindClick(button, click);
         var text = TextNode(buttonObject, "Label", label, HudTheme.BodyFontSize);
         Stretch(text.GetComponent<RectTransform>());
         text.alignment = TextAnchor.MiddleCenter;
@@ -1348,7 +1462,9 @@ internal sealed class HudFormPage : IHudSearchPage
             Mathf.Abs(value - Mathf.Round(value)) < 0.001f
                 ? Mathf.Round(value).ToString("0", CultureInfo.InvariantCulture)
                 : value.ToString("0.##", CultureInfo.InvariantCulture);
-        binding.Input.SetTextWithoutNotify(number + binding.Unit);
+        string formatted = number + binding.Unit;
+        binding.Input.SetTextWithoutNotify(formatted);
+        binding.LastInputText = formatted;
     }
 
     private static TMP_InputField FindInputTemplate(GameObject hud)

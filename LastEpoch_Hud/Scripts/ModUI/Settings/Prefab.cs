@@ -1,15 +1,42 @@
 using System;
+using System.Collections.Generic;
+using MelonLoader;
 using UnityEngine;
-using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Settings;
 
 // Prefab interaction: element lookups, event binding, and hierarchy traversal.
-// IL2CPP: Never replace event objects (slider.onValueChanged = new SliderEvent()).
-// Native code holds a pointer to the event. Replacing it disconnects the callback chain.
+// IL2CPP: Never replace event objects or call AddListener in managed IL2CPP code;
+// poll UI state/clicks manually via Prefab.Tick().
 public static class Prefab
 {
+    private sealed class BoundButton
+    {
+        public Button Button;
+        public Action Action;
+    }
+
+    private sealed class BoundToggle
+    {
+        public Toggle Toggle;
+        public Action<bool> Action;
+        public bool LastIsOn;
+    }
+
+    private sealed class BoundDropdown
+    {
+        public Dropdown Dropdown;
+        public Action<int> Action;
+        public int LastValue;
+    }
+
+    private static readonly List<BoundButton> _boundButtons = new List<BoundButton>();
+    private static readonly List<BoundToggle> _boundToggles = new List<BoundToggle>();
+    private static readonly List<BoundDropdown> _boundDropdowns = new List<BoundDropdown>();
+    private static GameObject _lastSelectedButtonObject;
+
     public static GameObject Child(GameObject parent, string name)
     {
         if (parent == null)
@@ -152,22 +179,147 @@ public static class Prefab
         return obj.GetComponent<Toggle>();
     }
 
-    // Event binding -- AddListener on existing events, never create new ones in IL2CPP.
+    // Event binding without UnityEvent / UnityAction in IL2CPP.
 
-    public static void BindButton(Button btn, UnityAction action)
+    public static void BindButton(Button btn, Action action)
     {
-        btn.onClick.AddListener(action);
+        if (btn.IsNullOrDestroyed() || action == null)
+            return;
+
+        for (int i = 0; i < _boundButtons.Count; i++)
+        {
+            if (!_boundButtons[i].Button.IsNullOrDestroyed() && _boundButtons[i].Button == btn)
+            {
+                _boundButtons[i].Action = action;
+                return;
+            }
+        }
+
+        _boundButtons.Add(new BoundButton { Button = btn, Action = action });
     }
 
-    public static void BindToggle(Toggle toggle, UnityAction<bool> action)
+    public static void BindToggle(Toggle toggle, Action<bool> action)
     {
-        toggle.onValueChanged.AddListener(action);
+        if (toggle.IsNullOrDestroyed() || action == null)
+            return;
+
+        for (int i = 0; i < _boundToggles.Count; i++)
+        {
+            if (!_boundToggles[i].Toggle.IsNullOrDestroyed() && _boundToggles[i].Toggle == toggle)
+            {
+                _boundToggles[i].Action = action;
+                _boundToggles[i].LastIsOn = toggle.isOn;
+                return;
+            }
+        }
+
+        _boundToggles.Add(new BoundToggle
+        {
+            Toggle = toggle,
+            Action = action,
+            LastIsOn = toggle.isOn
+        });
     }
 
     public static void BindDropdown(Dropdown dropdown, Action<int> action)
     {
-        // The Il2Cpp UnityEvent<int> argument arrives as garbage; read the value from the dropdown.
-        dropdown.onValueChanged.AddListener((Action<int>)(_ => action(dropdown.value)));
+        if (dropdown.IsNullOrDestroyed() || action == null)
+            return;
+
+        for (int i = 0; i < _boundDropdowns.Count; i++)
+        {
+            if (!_boundDropdowns[i].Dropdown.IsNullOrDestroyed() && _boundDropdowns[i].Dropdown == dropdown)
+            {
+                _boundDropdowns[i].Action = action;
+                _boundDropdowns[i].LastValue = dropdown.value;
+                return;
+            }
+        }
+
+        _boundDropdowns.Add(new BoundDropdown
+        {
+            Dropdown = dropdown,
+            Action = action,
+            LastValue = dropdown.value
+        });
+    }
+
+    public static void Tick()
+    {
+        var events = EventSystem.current;
+        bool mouseDown = Input.GetMouseButtonDown(0);
+        Vector2 mousePos = mouseDown ? (Vector2)Input.mousePosition : Vector2.zero;
+
+        if (mouseDown && _boundButtons.Count > 0)
+        {
+            for (int i = 0; i < _boundButtons.Count; i++)
+            {
+                var b = _boundButtons[i];
+                if (b.Button.IsNullOrDestroyed() || !b.Button.interactable)
+                    continue;
+                var go = b.Button.gameObject;
+                if (!go.activeInHierarchy)
+                    continue;
+                var rect = go.GetComponent<RectTransform>();
+                if (rect != null && RectTransformUtility.RectangleContainsScreenPoint(rect, mousePos, null))
+                {
+                    if (!events.IsNullOrDestroyed())
+                        events.SetSelectedGameObject(null);
+                    _lastSelectedButtonObject = null;
+                    b.Action?.Invoke();
+                    break;
+                }
+            }
+        }
+
+        if (!events.IsNullOrDestroyed() && _boundButtons.Count > 0)
+        {
+            var selected = events.currentSelectedGameObject;
+            if (selected != _lastSelectedButtonObject)
+            {
+                _lastSelectedButtonObject = selected;
+                if (!selected.IsNullOrDestroyed())
+                {
+                    for (int i = 0; i < _boundButtons.Count; i++)
+                    {
+                        var b = _boundButtons[i];
+                        if (!b.Button.IsNullOrDestroyed() && b.Button.gameObject == selected)
+                        {
+                            events.SetSelectedGameObject(null);
+                            _lastSelectedButtonObject = null;
+                            b.Action?.Invoke();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        for (int i = 0; i < _boundToggles.Count; i++)
+        {
+            var t = _boundToggles[i];
+            if (t.Toggle.IsNullOrDestroyed())
+                continue;
+            bool current = t.Toggle.isOn;
+            if (current != t.LastIsOn)
+            {
+                t.LastIsOn = current;
+                t.Action?.Invoke(current);
+            }
+        }
+
+        for (int i = 0; i < _boundDropdowns.Count; i++)
+        {
+            var d = _boundDropdowns[i];
+            if (d.Dropdown.IsNullOrDestroyed())
+                continue;
+            int current = d.Dropdown.value;
+            if (current != d.LastValue)
+            {
+                d.LastValue = current;
+                d.Action?.Invoke(current);
+            }
+        }
     }
 
     // Sliders use SliderHook (Harmony) -- AddListener doesn't fire in IL2CPP.

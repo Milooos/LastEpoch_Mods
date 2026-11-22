@@ -1,7 +1,6 @@
 ﻿using Il2Cpp;
 using MelonLoader;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace LastEpoch_Hud.Scripts.Mods.Character;
 
@@ -29,14 +28,33 @@ public class Character_PermanentBuffs : MonoBehaviour
         Increase,
     }
 
+    private Actor _lastPlayerActor = null;
+
     void Awake()
     {
         instance = this;
-        SceneManager.add_sceneLoaded(new System.Action<Scene, LoadSceneMode>(OnSceneLoaded));
     }
 
     void Update()
     {
+        Actor currentPlayer = Refs_Manager.player_actor.IsNullOrDestroyed()
+            ? null
+            : Refs_Manager.player_actor;
+
+        if (currentPlayer != _lastPlayerActor)
+        {
+            _lastPlayerActor = currentPlayer;
+            if (currentPlayer != null && !Save_Manager.instance.IsNullOrDestroyed())
+            {
+                Buff_Enable = InitBuffs();
+            }
+            else
+            {
+                Buff_Enable = false;
+            }
+            Running = false;
+        }
+
         if (!Save_Manager.instance.IsNullOrDestroyed())
         {
             if ((!Save_Manager.instance.data.Character.PermanentBuffs.Enable_Mod) && (Mod_Enable))
@@ -100,18 +118,6 @@ public class Character_PermanentBuffs : MonoBehaviour
         }
     }
 
-    void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        if (!Save_Manager.instance.IsNullOrDestroyed())
-        {
-            Buff_Enable = InitBuffs();
-        }
-        else
-        {
-            Buff_Enable = false;
-        }
-        Running = false;
-    }
 
     bool HudIsOpen()
     {
@@ -306,75 +312,91 @@ public class Character_PermanentBuffs : MonoBehaviour
         return result;
     }
 
-    private void StartBuffs()
+private void StartBuffs()
     {
         if (!Starting)
         {
             Starting = true;
-            if (!Refs_Manager.player_actor.IsNullOrDestroyed())
+            try
             {
-                System.Collections.Generic.List<string> player_buffs =
-                    new System.Collections.Generic.List<string>();
-                foreach (Buff player_buff in Refs_Manager.player_actor.statBuffs.buffs)
+                if (
+                    Buffs != null
+                    && !Refs_Manager.player_actor.IsNullOrDestroyed()
+                    && !Refs_Manager.player_actor.statBuffs.IsNullOrDestroyed()
+                    && Refs_Manager.player_actor.statBuffs.buffs != null
+                )
                 {
-                    player_buffs.Add(player_buff.name);
-                }
-                foreach (PermanentBuff permanent_buff in Buffs)
-                {
-                    if (player_buffs.Contains(permanent_buff.Name))
+                    System.Collections.Generic.List<string> player_buffs =
+                        new System.Collections.Generic.List<string>();
+                    foreach (Buff player_buff in Refs_Manager.player_actor.statBuffs.buffs)
                     {
-                        Refs_Manager.player_actor.statBuffs.removeBuffsWithName(
-                            permanent_buff.Name
-                        );
+                        if (player_buff != null)
+                        {
+                            player_buffs.Add(player_buff.name);
+                        }
                     }
-                    if (permanent_buff.Toggle)
+                    foreach (PermanentBuff permanent_buff in Buffs)
                     {
-                        float add = 0;
-                        float increase = 0;
-                        if (permanent_buff.Type == Buff_Type.Add)
+                        if (player_buffs.Contains(permanent_buff.Name))
                         {
-                            add = permanent_buff.Value;
+                            Refs_Manager.player_actor.statBuffs.removeBuffsWithName(
+                                permanent_buff.Name
+                            );
                         }
-                        else
+                        if (permanent_buff.Toggle)
                         {
-                            increase = permanent_buff.Value;
+                            float add = permanent_buff.Type == Buff_Type.Add ? permanent_buff.Value : 0f;
+                            float increase = permanent_buff.Type == Buff_Type.Add ? 0f : permanent_buff.Value;
+                            Refs_Manager.player_actor.statBuffs.addBuff(
+                                Buff_Duration,
+                                permanent_buff.Propertie,
+                                add,
+                                increase,
+                                null,
+                                permanent_buff.Tags,
+                                0,
+                                0,
+                                permanent_buff.Name
+                            );
                         }
-                        Refs_Manager.player_actor.statBuffs.addBuff(
-                            Buff_Duration,
-                            permanent_buff.Propertie,
-                            add,
-                            increase,
-                            null,
-                            permanent_buff.Tags,
-                            0,
-                            0,
-                            permanent_buff.Name
-                        );
                     }
+                    StartTime = System.DateTime.Now;
+                    Running = true;
                 }
-                StartTime = System.DateTime.Now;
-                Running = true;
             }
-            Starting = false;
+            finally
+            {
+                Starting = false;
+            }
         }
     }
 
     private void RemoveBuffs()
     {
-        if (!Refs_Manager.player_actor.IsNullOrDestroyed())
+        if (
+            Buffs == null
+            || Refs_Manager.player_actor.IsNullOrDestroyed()
+            || Refs_Manager.player_actor.statBuffs.IsNullOrDestroyed()
+            || Refs_Manager.player_actor.statBuffs.buffs == null
+        )
         {
-            System.Collections.Generic.List<string> player_buffs =
-                new System.Collections.Generic.List<string>();
-            foreach (Buff player_buff in Refs_Manager.player_actor.statBuffs.buffs)
+            return;
+        }
+
+        System.Collections.Generic.List<string> player_buffs =
+            new System.Collections.Generic.List<string>();
+        foreach (Buff player_buff in Refs_Manager.player_actor.statBuffs.buffs)
+        {
+            if (player_buff != null)
             {
                 player_buffs.Add(player_buff.name);
             }
-            foreach (PermanentBuff permanent_buff in Buffs)
+        }
+        foreach (PermanentBuff permanent_buff in Buffs)
+        {
+            if (player_buffs.Contains(permanent_buff.Name))
             {
-                if (player_buffs.Contains(permanent_buff.Name))
-                {
-                    Refs_Manager.player_actor.statBuffs.removeBuffsWithName(permanent_buff.Name);
-                }
+                Refs_Manager.player_actor.statBuffs.removeBuffsWithName(permanent_buff.Name);
             }
         }
     }

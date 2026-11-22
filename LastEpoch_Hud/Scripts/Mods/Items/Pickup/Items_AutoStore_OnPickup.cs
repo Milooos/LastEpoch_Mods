@@ -126,7 +126,7 @@ public class Items_AutoStore_OnPickup
                 || ItemList.isCraftingItem(type)
             )
             {
-                manager.TryStoreMaterialFromInventory(entry);
+                manager.TryStoreMaterials(false);
             }
         }
         catch { }

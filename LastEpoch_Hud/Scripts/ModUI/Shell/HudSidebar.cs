@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LastEpoch_Hud.Scripts.Core.ModUI;
 using LastEpoch_Hud.Scripts.ModUI.Settings;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Shell;
@@ -10,8 +11,16 @@ namespace LastEpoch_Hud.Scripts.ModUI.Shell;
 /// <summary>Builds the sidebar from HudNavigation.Sections and owns its buttons, accordion state and selection visuals; reset on HUD re-bind.</summary>
 internal static class HudSidebar
 {
+    private sealed class ButtonActionEntry
+    {
+        public Button Button;
+        public Action OnSelect;
+    }
+
     private static readonly Dictionary<HudPageId, NavigationButton> _pageButtons = new();
     private static readonly List<NavigationSection> _sections = new();
+    private static readonly List<ButtonActionEntry> _buttonEntries = new();
+    private static GameObject _lastSelectedObject;
     private static Font _font;
     private static Action<HudPageDefinition> _activatePage;
 
@@ -19,6 +28,8 @@ internal static class HudSidebar
     {
         _pageButtons.Clear();
         _sections.Clear();
+        _buttonEntries.Clear();
+        _lastSelectedObject = null;
         _font = null;
         _activatePage = null;
     }
@@ -36,6 +47,43 @@ internal static class HudSidebar
         }
         // Navigation rows span the full sidebar and otherwise cover this edge.
         rightBorder.transform.SetAsLastSibling();
+    }
+
+    /// <summary>Polls sidebar button selection without relying on UnityAction callbacks.</summary>
+    public static void PollSelection()
+    {
+        if (_buttonEntries.Count == 0)
+        {
+            return;
+        }
+
+        EventSystem events = EventSystem.current;
+        if (events.IsNullOrDestroyed())
+        {
+            return;
+        }
+
+        GameObject selected = events.currentSelectedGameObject;
+        if (selected == _lastSelectedObject)
+        {
+            return;
+        }
+
+        _lastSelectedObject = selected;
+        if (selected.IsNullOrDestroyed())
+        {
+            return;
+        }
+
+        for (int i = 0; i < _buttonEntries.Count; i++)
+        {
+            ButtonActionEntry entry = _buttonEntries[i];
+            if (!entry.Button.IsNullOrDestroyed() && entry.Button.gameObject == selected)
+            {
+                entry.OnSelect?.Invoke();
+                break;
+            }
+        }
     }
 
     public static void ExpandSection(HudSectionId sectionId, bool expanded)
@@ -75,6 +123,15 @@ internal static class HudSidebar
                 pair.Value.Accent.SetActive(selected);
             }
         }
+    }
+
+    private static void RegisterButtonAction(Button button, Action action)
+    {
+        if (button.IsNullOrDestroyed() || action == null)
+        {
+            return;
+        }
+        _buttonEntries.Add(new ButtonActionEntry { Button = button, OnSelect = action });
     }
 
     private static void StyleMenu(GameObject menu)
@@ -158,7 +215,7 @@ internal static class HudSidebar
         if (!definition.Accordion)
         {
             HudPageDefinition firstPage = definition.Pages[0];
-            Prefab.BindButton(sectionButton, new Action(() => _activatePage(firstPage)));
+            RegisterButtonAction(sectionButton, () => _activatePage?.Invoke(firstPage));
             _pageButtons[firstPage.Id] = new NavigationButton
             {
                 Button = sectionButton,
@@ -167,7 +224,7 @@ internal static class HudSidebar
             return;
         }
 
-        Prefab.BindButton(sectionButton, new Action(() => ToggleSection(section)));
+        RegisterButtonAction(sectionButton, () => ToggleSection(section));
         foreach (HudPageDefinition page in definition.Pages)
         {
             BuildPageRow(list, section, page);
@@ -190,7 +247,7 @@ internal static class HudSidebar
         GameObject row = pageButton.gameObject;
         GameObject accent = AddAccent(row);
         AddDivider(row, true);
-        Prefab.BindButton(pageButton, new Action(() => _activatePage(page)));
+        RegisterButtonAction(pageButton, () => _activatePage?.Invoke(page));
         section.PageRows.Add(row);
         _pageButtons[page.Id] = new NavigationButton
         {
@@ -314,7 +371,7 @@ internal static class HudSidebar
         ExpandSection(section.Definition.Id, expand);
         if (expand && section.Definition.Pages.Length > 0)
         {
-            _activatePage(section.Definition.Pages[0]);
+            _activatePage?.Invoke(section.Definition.Pages[0]);
         }
     }
 

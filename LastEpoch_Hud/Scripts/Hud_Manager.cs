@@ -17,20 +17,74 @@ public class Hud_Manager : MonoBehaviour
 
     private bool _hudInitializing;
 
+    private float _nextHudInitAttempt;
+
+    private bool ShouldInitHud()
+    {
+        bool hasInGameRef = !Refs_Manager.player_actor.IsNullOrDestroyed()
+            || !Refs_Manager.game_uibase.IsNullOrDestroyed();
+
+        return hasInGameRef
+            && !asset_bundle.IsNullOrDestroyed()
+            && hud_object.IsNullOrDestroyed()
+            && !_hudInitializing
+            && Time.unscaledTime >= _nextHudInitAttempt;
+    }
+
     public static bool IsPauseOpen() => GamePauseMenu.IsOpen();
 
     void Awake()
     {
-        HudBundleLoader.TryLoad(out asset_bundle);
+        Main.logger_instance?.Msg("[HUD-DEBUG] Hud_Manager Awake ENTER");
+
+        bool loaded = HudBundleLoader.TryLoad(out asset_bundle);
+
+        Main.logger_instance?.Msg(
+            $"[HUD-DEBUG] Bundle loaded={loaded}, null={asset_bundle.IsNullOrDestroyed()}"
+        );
+
+        Main.logger_instance?.Msg("[HUD-DEBUG] Hud_Manager Awake EXIT");
     }
 
-    void Update()
+private float _debugNextLog;
+
+void Update()
     {
+        if (Time.unscaledTime >= _debugNextLog)
+        {
+            _debugNextLog = Time.unscaledTime + 3f;
+
+            Main.logger_instance?.Msg(
+                $"[HUD-DEBUG] Update | " +
+                $"Scene={Scenes.SceneName} | " +
+                $"IsGameScene={Scenes.IsGameScene()} | " +
+                $"PlayerNull={Refs_Manager.player_actor.IsNullOrDestroyed()} | " +
+                $"BundleNull={asset_bundle.IsNullOrDestroyed()} | " +
+                $"HudNull={hud_object.IsNullOrDestroyed()} | " +
+                $"Initializing={_hudInitializing}"
+            );
+        }
+
         if (asset_bundle.IsNullOrDestroyed())
         {
             return;
         }
+
+        bool f3Pressed = Input.GetKeyDown(KeyCode.F3);
         mod_menu_open = HudMenuToggle.Next(mod_menu_open, !hud_object.IsNullOrDestroyed());
+
+        if (f3Pressed)
+        {
+            Main.logger_instance?.Msg(
+                $"[F3-DEBUG] Pressed | " +
+                $"mod_menu_open={mod_menu_open} | " +
+                $"HudNull={hud_object.IsNullOrDestroyed()} | " +
+                $"ActiveSelf={(!hud_object.IsNullOrDestroyed() ? hud_object.activeSelf.ToString() : "N/A")} | " +
+                $"ActiveInHierarchy={(!hud_object.IsNullOrDestroyed() ? hud_object.activeInHierarchy.ToString() : "N/A")} | " +
+                $"IsPauseOpen={IsPauseOpen()}"
+            );
+        }
+
         HudScale.Apply();
         HudScale.FindCanvases(hud_object);
         GamePauseMenu.Probe(Time.unscaledTime);
@@ -79,49 +133,83 @@ public class Hud_Manager : MonoBehaviour
     }
 
     private void ShowMenu()
-    {
-        RefreshHudContent();
-        hud_object.active = true;
-        ModUI.Settings.NumericSliderInputs.Tick(hud_object);
-        HudEscapeResume.Tick();
-    }
+        {
+            if (hud_object.IsNullOrDestroyed())
+                return;
+            RefreshHudContent();
+            hud_object.SetActive(true);
+            ModUI.Settings.NumericSliderInputs.Tick(hud_object);
+            ModUI.Shell.HudSidebar.PollSelection();
+            ModUI.Shell.HudLayout.PollHeaderActions();
+            HudEscapeResume.Tick();
+        }
 
     private void HideMenu()
     {
-        if (hud_object.active)
+        if (!hud_object.IsNullOrDestroyed() && hud_object.activeSelf)
         {
-            hud_object.active = false;
+            hud_object.SetActive(false);
         }
     }
 
     private void InitHud()
     {
+        _nextHudInitAttempt = Time.unscaledTime + 5f;
         _hudInitializing = true;
-        Main.logger_instance?.Msg("[Startup] HUD prefab initialization started.");
-        if (Main.debug)
+                
+        try
         {
-            Main.logger_instance.Msg("Hud Manager : Load hud object in assets");
+            Main.logger_instance?.Msg(
+                "[Startup] HUD prefab initialization started."
+            );
+
+            if (HudPrefab.TryInstantiate(asset_bundle, out GameObject hud))
+            {
+                Main.logger_instance?.Msg(
+                    "[HUD-DEBUG] HudPrefab.TryInstantiate SUCCESS"
+                );
+
+                hud_object = hud;
+
+                Main.logger_instance?.Msg(
+                    "[HUD-DEBUG] Calling HudPrefab.Bind"
+                );
+
+                HudPrefab.Bind(hud_object);
+
+                Main.logger_instance?.Msg(
+                    "[HUD-DEBUG] HudPrefab.Bind SUCCESS"
+                );
+            }
+            else
+            {
+                Main.logger_instance?.Error(
+                    "[HUD-DEBUG] HudPrefab.TryInstantiate FAILED"
+                );
+            }
         }
-        if (HudPrefab.TryInstantiate(asset_bundle, out GameObject hud))
+        catch (System.Exception ex)
         {
-            hud_object = hud;
-            HudPrefab.Bind(hud_object);
+            Main.logger_instance?.Error(
+                "[HUD-DEBUG] InitHud FAILED: " + ex
+            );
+
+            hud_object = null;
         }
-        _hudInitializing = false;
-        Main.logger_instance?.Msg("[Startup] HUD prefab initialization finished.");
+        finally
+        {
+            _hudInitializing = false;
+        }
+
+        Main.logger_instance?.Msg(
+            "[Startup] HUD prefab initialization finished."
+        );
     }
 
     // The UI is an in-game overlay. Building Unity UI while the client
     // transitions through splash/login can race native scene initialization.
     // The player reference is populated independently by Refs_Manager.
-    private bool ShouldInitHud()
-    {
-        return Scenes.IsGameScene()
-            && !Refs_Manager.player_actor.IsNullOrDestroyed()
-            && !asset_bundle.IsNullOrDestroyed()
-            && hud_object.IsNullOrDestroyed()
-            && !_hudInitializing;
-    }
+
 
     private void UpdateLocale()
     {

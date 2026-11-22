@@ -10,9 +10,10 @@ internal static class HudMenuToggle
 
     public static bool Next(bool open, bool hudReady)
     {
+        bool inGame = Scenes.IsGameScene() || !Refs_Manager.player_actor.IsNullOrDestroyed();
         return MenuToggle.Next(
             open,
-            Scenes.IsGameScene(),
+            inGame,
             hudReady,
             Input.GetKeyDown(MenuKey),
             Input.GetKeyDown(KeyCode.Escape)

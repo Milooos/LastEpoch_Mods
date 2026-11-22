@@ -5,6 +5,7 @@ using LastEpoch_Hud.Scripts.Mods.Monoliths;
 using LastEpoch_Hud.Scripts.ModUI.Settings;
 using LastEpoch_Hud.Scripts.ModUI.Shell;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Pages;
@@ -18,11 +19,19 @@ internal static class MonolithTimelineEditor
 {
     private const float EditorHeight = 500f;
 
+    private sealed class ButtonBinding
+    {
+        public Button Control;
+        public Action Click;
+    }
+
+    private static readonly List<ButtonBinding> _buttonBindings = new();
     private static readonly List<Button> _timelineButtons = new();
     private static readonly List<GameObject> _timelineAccents = new();
     private static readonly List<Text> _timelineLabels = new();
     private static readonly List<MonolithValueRow> _valueRows = new();
     private static GameObject _root;
+    private static GameObject _lastSelectedObject;
     private static Text _selectedLabel;
     private static Text _availabilityLabel;
     private static Button _copyButton;
@@ -77,6 +86,45 @@ internal static class MonolithTimelineEditor
         note.alignment = TextAnchor.UpperLeft;
 
         Select(MonolithRunEditor.InitialTimelineId());
+    }
+
+    /// <summary>Polls timeline editor button clicks via EventSystem without UnityAction.</summary>
+    public static void PollButtons()
+    {
+        if (_root.IsNullOrDestroyed() || !_root.activeInHierarchy || _buttonBindings.Count == 0)
+        {
+            return;
+        }
+
+        EventSystem events = EventSystem.current;
+        if (events.IsNullOrDestroyed())
+        {
+            return;
+        }
+
+        GameObject selected = events.currentSelectedGameObject;
+        if (selected == _lastSelectedObject)
+        {
+            return;
+        }
+
+        _lastSelectedObject = selected;
+        if (selected.IsNullOrDestroyed())
+        {
+            return;
+        }
+
+        for (int i = 0; i < _buttonBindings.Count; i++)
+        {
+            ButtonBinding binding = _buttonBindings[i];
+            if (!binding.Control.IsNullOrDestroyed() && binding.Control.gameObject == selected)
+            {
+                events.SetSelectedGameObject(null);
+                _lastSelectedObject = null;
+                binding.Click?.Invoke();
+                break;
+            }
+        }
     }
 
     /// <summary>Loads the selected timeline's view and shows it.</summary>
@@ -139,9 +187,11 @@ internal static class MonolithTimelineEditor
     private static void ResetState()
     {
         _root = null;
+        _lastSelectedObject = null;
         _selectedLabel = null;
         _availabilityLabel = null;
         _copyButton = null;
+        _buttonBindings.Clear();
         _timelineButtons.Clear();
         _timelineAccents.Clear();
         _timelineLabels.Clear();
@@ -345,7 +395,11 @@ internal static class MonolithTimelineEditor
         Button button = obj.AddComponent<Button>();
         button.targetGraphic = image;
         StyleButton(button);
-        Prefab.BindButton(button, onClick);
+        if (onClick != null)
+        {
+            _buttonBindings.Add(new ButtonBinding { Control = button, Click = onClick });
+        }
+
         Text label = CreateLabel(obj, font, text, 0f, height, localize);
         label.alignment = TextAnchor.MiddleCenter;
         label.resizeTextForBestFit = true;
