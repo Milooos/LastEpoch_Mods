@@ -222,7 +222,14 @@ internal sealed class HudActionCard : IHudSearchPage
         button.colors = HudTheme.ActionButtonColors(HudTheme.Surface, HudTheme.Selection);
         if (definition.Click != null)
         {
-            buttonBindings.Add(new ButtonBinding { Control = button, Click = definition.Click });
+            ButtonHook.Register(
+                button,
+                () =>
+                {
+                    Main.logger_instance?.Msg("[HUD-BUTTON] Click: " + buttonObject.name);
+                    definition.Click();
+                }
+            );
         }
 
         var label = TextNode(buttonObject, "Label", definition.Label, HudTheme.BodyFontSize);

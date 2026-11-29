@@ -300,7 +300,15 @@ internal sealed class HudFormPage : IHudSearchPage
     {
         if (button.IsNullOrDestroyed() || click == null)
             return;
-        buttonBindings.Add(new ButtonBinding { Control = button, Click = click });
+
+        ButtonHook.Register(
+            button,
+            () =>
+            {
+                Main.logger_instance?.Msg("[HUD-BUTTON] Click: " + button.gameObject.name);
+                click();
+            }
+        );
     }
 
     public Card AddCard(string id, string title)
