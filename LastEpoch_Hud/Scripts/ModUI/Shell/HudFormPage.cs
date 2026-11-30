@@ -6,7 +6,6 @@ using LastEpoch_Hud.Scripts.Core.ModUI;
 using LastEpoch_Hud.Scripts.ModUI.Keybind;
 using LastEpoch_Hud.Scripts.ModUI.Settings;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Shell;
@@ -43,11 +42,6 @@ internal sealed class HudFormPage : IHudSearchPage
         public readonly List<SearchItem> Items = new();
     }
 
-    private sealed class ButtonBinding
-    {
-        public Button Control;
-        public Action Click;
-    }
 
     private sealed class ToggleBinding
     {
@@ -101,14 +95,12 @@ internal sealed class HudFormPage : IHudSearchPage
     private readonly List<ActionSearchGroup> actionSearchGroups = new();
     private readonly List<HudSearchEntry> searchEntries = new();
     private readonly Dictionary<GameObject, SearchItem> searchItemsByRoot = new();
-    private readonly List<ButtonBinding> buttonBindings = new();
     private readonly List<ToggleBinding> toggles = new();
     private readonly List<SliderBinding> sliders = new();
     private readonly List<DropdownBinding> dropdowns = new();
     private readonly List<VisibilityBinding> visibility = new();
     private readonly List<KeybindBinding> keybinds = new();
     private Dropdown _dropdownTemplate;
-    private GameObject _lastSelectedObject;
     private bool refreshing;
     private bool searchActive;
 
@@ -206,44 +198,14 @@ internal sealed class HudFormPage : IHudSearchPage
     }
 
     /// <summary>Polls buttons, dropdowns and slider inputs without relying on UnityAction delegates.</summary>
+    /// <summary>Polls dropdowns and slider inputs without relying on UnityAction delegates.</summary>
     public void PollControls()
     {
         if (root.IsNullOrDestroyed() || !root.activeInHierarchy)
             return;
 
-        PollButtons();
         PollDropdowns();
         PollSliderInputs();
-    }
-
-    private void PollButtons()
-    {
-        if (buttonBindings.Count == 0)
-            return;
-
-        EventSystem events = EventSystem.current;
-        if (events.IsNullOrDestroyed())
-            return;
-
-        GameObject selected = events.currentSelectedGameObject;
-        if (selected == _lastSelectedObject)
-            return;
-
-        _lastSelectedObject = selected;
-        if (selected.IsNullOrDestroyed())
-            return;
-
-        for (int i = 0; i < buttonBindings.Count; i++)
-        {
-            ButtonBinding binding = buttonBindings[i];
-            if (!binding.Control.IsNullOrDestroyed() && binding.Control.gameObject == selected)
-            {
-                events.SetSelectedGameObject(null);
-                _lastSelectedObject = null;
-                binding.Click?.Invoke();
-                break;
-            }
-        }
     }
 
     private void PollDropdowns()
@@ -305,7 +267,8 @@ internal sealed class HudFormPage : IHudSearchPage
             button,
             () =>
             {
-                Main.logger_instance?.Msg("[HUD-BUTTON] Click: " + button.gameObject.name);
+                if (Main.debug)
+                    Main.logger_instance?.Msg("[HUD-BUTTON] Click: " + button.gameObject.name);
                 click();
             }
         );
@@ -742,7 +705,6 @@ internal sealed class HudFormPage : IHudSearchPage
         Transform body = card.Body.transform;
         HudStyler.ForgetFontBaselines(card.Body);
         Unhook(body);
-        buttonBindings.RemoveAll(b => IsUnder(b.Control, body));
         toggles.RemoveAll(b => IsUnder(b.Control, body));
         sliders.RemoveAll(b => IsUnder(b.Control, body));
         dropdowns.RemoveAll(b => IsUnder(b.Control, body));
@@ -858,6 +820,13 @@ internal sealed class HudFormPage : IHudSearchPage
     // Destroy is deferred, so the controls are still alive here.
     private void Unhook(Transform body)
     {
+        foreach (Button button in body.GetComponentsInChildren<Button>(true))
+        {
+            if (!button.IsNullOrDestroyed())
+            {
+                ButtonHook.Unregister(button);
+            }
+        }
         foreach (SliderBinding b in sliders)
         {
             if (!b.Control.IsNullOrDestroyed() && b.Control.transform.IsChildOf(body))

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using MelonLoader;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace LastEpoch_Hud.Scripts.ModUI.Settings;
@@ -12,11 +11,6 @@ namespace LastEpoch_Hud.Scripts.ModUI.Settings;
 // poll UI state/clicks manually via Prefab.Tick().
 public static class Prefab
 {
-    private sealed class BoundButton
-    {
-        public Button Button;
-        public Action Action;
-    }
 
     private sealed class BoundToggle
     {
@@ -32,10 +26,10 @@ public static class Prefab
         public int LastValue;
     }
 
-    private static readonly List<BoundButton> _boundButtons = new List<BoundButton>();
+    
     private static readonly List<BoundToggle> _boundToggles = new List<BoundToggle>();
     private static readonly List<BoundDropdown> _boundDropdowns = new List<BoundDropdown>();
-    private static GameObject _lastSelectedButtonObject;
+    
 
     public static GameObject Child(GameObject parent, string name)
     {
@@ -186,16 +180,13 @@ public static class Prefab
         if (btn.IsNullOrDestroyed() || action == null)
             return;
 
-        for (int i = 0; i < _boundButtons.Count; i++)
-        {
-            if (!_boundButtons[i].Button.IsNullOrDestroyed() && _boundButtons[i].Button == btn)
-            {
-                _boundButtons[i].Action = action;
-                return;
-            }
-        }
+        ButtonHook.Register(btn, action);
+    }
 
-        _boundButtons.Add(new BoundButton { Button = btn, Action = action });
+    public static void UnbindButton(Button btn)
+    {
+        if (!btn.IsNullOrDestroyed())
+            ButtonHook.Unregister(btn);
     }
 
     public static void BindToggle(Toggle toggle, Action<bool> action)
@@ -246,55 +237,6 @@ public static class Prefab
 
     public static void Tick()
     {
-        var events = EventSystem.current;
-        bool mouseDown = Input.GetMouseButtonDown(0);
-        Vector2 mousePos = mouseDown ? (Vector2)Input.mousePosition : Vector2.zero;
-
-        if (mouseDown && _boundButtons.Count > 0)
-        {
-            for (int i = 0; i < _boundButtons.Count; i++)
-            {
-                var b = _boundButtons[i];
-                if (b.Button.IsNullOrDestroyed() || !b.Button.interactable)
-                    continue;
-                var go = b.Button.gameObject;
-                if (!go.activeInHierarchy)
-                    continue;
-                var rect = go.GetComponent<RectTransform>();
-                if (rect != null && RectTransformUtility.RectangleContainsScreenPoint(rect, mousePos, null))
-                {
-                    if (!events.IsNullOrDestroyed())
-                        events.SetSelectedGameObject(null);
-                    _lastSelectedButtonObject = null;
-                    b.Action?.Invoke();
-                    break;
-                }
-            }
-        }
-
-        if (!events.IsNullOrDestroyed() && _boundButtons.Count > 0)
-        {
-            var selected = events.currentSelectedGameObject;
-            if (selected != _lastSelectedButtonObject)
-            {
-                _lastSelectedButtonObject = selected;
-                if (!selected.IsNullOrDestroyed())
-                {
-                    for (int i = 0; i < _boundButtons.Count; i++)
-                    {
-                        var b = _boundButtons[i];
-                        if (!b.Button.IsNullOrDestroyed() && b.Button.gameObject == selected)
-                        {
-                            events.SetSelectedGameObject(null);
-                            _lastSelectedButtonObject = null;
-                            b.Action?.Invoke();
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
         for (int i = 0; i < _boundToggles.Count; i++)
         {
             var t = _boundToggles[i];
