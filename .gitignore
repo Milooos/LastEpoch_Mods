@@ -459,3 +459,11 @@ AGENTS.md
 # Old build archives; releases are GitHub release assets now (docs/RELEASING.md)
 /Latest/LastEpoch_Hud*.rar
 game/
+# Sestavene vystupy a docasne soubory kompilace
+build/
+**/build/
+bin/
+**/bin/
+obj/
+**/obj/
+build.log
