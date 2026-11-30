@@ -34,12 +34,11 @@ public class LifecycleProbe : MonoBehaviour
     {
         updateCounter++;
 
-        // Počkáme alespoň 5 sekund od Awake a zároveň ověříme herní scénu
+        // Počkáme alespoň 5 sekund od Awake, ať se nativní IL2CPP / Unity scéna ustálí
         if (
             !initAttempted
             && !Base.Initialized
             && !Base.Initializing
-            && Scenes.IsGameScene()
             && (Time.unscaledTime - startTime) >= 5f
         )
         {
@@ -75,98 +74,125 @@ public class Main : MelonLoader.MelonMod
     public const string company_name = "Eleventh Hour Games";
     public const string game_name = "Last Epoch";
     public const string mod_name = "LastEpoch_Hud";
-    public const string mod_version = "5.1.2-milooos-hotfix.1";
+    public const string mod_version = "5.1.1";
 
     public static bool debug = false;
 
+    private float _nextUpdateDebug;
+    private float _nextGuiDebug;
+
     private float _nextInitAttempt;
+
+    private bool _baseInitRequested;
+    private bool _baseInitFinished;
+
+    private int _updateCounter;
     private int _lateUpdateCounter;
     private int _guiCounter;
-    private int _fixedUpdateCounter;
+
     private int directUpdateCounter = 0;
-    private int _mainUpdateCalls;
-    private float _nextMainUpdateLog;
 
     public override void OnInitializeMelon()
     {
         logger_instance = LoggerInstance;
 
         LoggerInstance.Msg("========== MOD INITIALIZATION ==========");
-        LoggerInstance.Msg(
-            Scripts.Core.Diagnostics.BuildStamp.Format(
-                BuildInfo.Commit,
-                BuildInfo.Dirty,
-                BuildInfo.Time
-            )
-        );
-        LoggerInstance.Msg(
-            "[Offline] Click Play Offline to continue. Online actions are blocked."
-        );
         LoggerInstance.Msg("[INIT] OnInitializeMelon CALLED");
+        LoggerInstance.Msg("[EVENT-DEBUG] Checking MelonEvents");
 
-        if (debug)
+        LoggerInstance.Msg(
+            "[IDENTITY] Main hash = " + GetHashCode()
+        );
+
+        LoggerInstance.Msg(
+            "[IDENTITY] Main type = " + GetType().FullName
+        );
+
+        // ON UPDATE TEST
+        MelonEvents.OnUpdate.Subscribe(() =>
         {
-            LoggerInstance.Msg("[EVENT-DEBUG] Checking MelonEvents");
-            LoggerInstance.Msg("[IDENTITY] Main hash = " + GetHashCode());
-            LoggerInstance.Msg("[IDENTITY] Main type = " + GetType().FullName);
+            directUpdateCounter++;
 
-            MelonEvents.OnUpdate.Subscribe(() =>
-            {
-                directUpdateCounter++;
-
-                if (directUpdateCounter == 1 || directUpdateCounter % 1000 == 0)
-                {
-                    LoggerInstance.Msg("[DIRECT-EVENT] OnUpdate COUNT=" + directUpdateCounter);
-                }
-            });
-
-            var updateSubscribers = MelonEvents.OnUpdate.GetSubscribers();
-            LoggerInstance.Msg("[EVENT-DEBUG] OnUpdate subscribers: " + updateSubscribers.Length);
-            foreach (var subscriber in updateSubscribers)
+            if (directUpdateCounter == 1 ||
+                directUpdateCounter % 1000 == 0)
             {
                 LoggerInstance.Msg(
-                    "[EVENT-DEBUG] UPDATE METHOD: "
-                    + subscriber.del.Method.DeclaringType?.FullName
-                    + "."
-                    + subscriber.del.Method.Name
+                    "[DIRECT-EVENT] OnUpdate COUNT="
+                    + directUpdateCounter
                 );
             }
+        });
 
-            var lateSubscribers = MelonEvents.OnLateUpdate.GetSubscribers();
-            LoggerInstance.Msg("[EVENT-DEBUG] LateUpdate subscribers: " + lateSubscribers.Length);
-            foreach (var subscriber in lateSubscribers)
-            {
-                LoggerInstance.Msg(
-                    "[EVENT-DEBUG] LATE METHOD: "
-                    + subscriber.del.Method.DeclaringType?.FullName
-                    + "."
-                    + subscriber.del.Method.Name
-                );
-            }
+        // ON UPDATE
+        var updateSubscribers = MelonEvents.OnUpdate.GetSubscribers();
 
-            var fixedSubscribers = MelonEvents.OnFixedUpdate.GetSubscribers();
-            LoggerInstance.Msg("[EVENT-DEBUG] FixedUpdate subscribers: " + fixedSubscribers.Length);
-            foreach (var subscriber in fixedSubscribers)
-            {
-                LoggerInstance.Msg(
-                    "[EVENT-DEBUG] FIXED METHOD: "
-                    + subscriber.del.Method.DeclaringType?.FullName
-                    + "."
-                    + subscriber.del.Method.Name
-                );
-            }
+        LoggerInstance.Msg(
+            "[EVENT-DEBUG] OnUpdate subscribers: "
+            + updateSubscribers.Length
+        );
 
-            var guiSubscribers = MelonEvents.OnGUI.GetSubscribers();
-            LoggerInstance.Msg("[EVENT-DEBUG] GUI subscribers: " + guiSubscribers.Length);
-            foreach (var subscriber in guiSubscribers)
-            {
-                LoggerInstance.Msg(
-                    "[EVENT-DEBUG] GUI METHOD: "
-                    + subscriber.del.Method.DeclaringType?.FullName
-                    + "."
-                    + subscriber.del.Method.Name
-                );
-            }
+        foreach (var subscriber in updateSubscribers)
+        {
+            LoggerInstance.Msg(
+                "[EVENT-DEBUG] UPDATE METHOD: "
+                + subscriber.del.Method.DeclaringType?.FullName
+                + "."
+                + subscriber.del.Method.Name
+            );
+        }
+
+        // ON LATE UPDATE
+        var lateSubscribers = MelonEvents.OnLateUpdate.GetSubscribers();
+
+        LoggerInstance.Msg(
+            "[EVENT-DEBUG] LateUpdate subscribers: "
+            + lateSubscribers.Length
+        );
+
+        foreach (var subscriber in lateSubscribers)
+        {
+            LoggerInstance.Msg(
+                "[EVENT-DEBUG] LATE METHOD: "
+                + subscriber.del.Method.DeclaringType?.FullName
+                + "."
+                + subscriber.del.Method.Name
+            );
+        }
+
+        // ON FIXED UPDATE
+        var fixedSubscribers = MelonEvents.OnFixedUpdate.GetSubscribers();
+
+        LoggerInstance.Msg(
+            "[EVENT-DEBUG] FixedUpdate subscribers: "
+            + fixedSubscribers.Length
+        );
+
+        foreach (var subscriber in fixedSubscribers)
+        {
+            LoggerInstance.Msg(
+                "[EVENT-DEBUG] FIXED METHOD: "
+                + subscriber.del.Method.DeclaringType?.FullName
+                + "."
+                + subscriber.del.Method.Name
+            );
+        }
+
+        // ON GUI
+        var guiSubscribers = MelonEvents.OnGUI.GetSubscribers();
+
+        LoggerInstance.Msg(
+            "[EVENT-DEBUG] GUI subscribers: "
+            + guiSubscribers.Length
+        );
+
+        foreach (var subscriber in guiSubscribers)
+        {
+            LoggerInstance.Msg(
+                "[EVENT-DEBUG] GUI METHOD: "
+                + subscriber.del.Method.DeclaringType?.FullName
+                + "."
+                + subscriber.del.Method.Name
+            );
         }
 
         // UNITY LIFECYCLE PROBE
@@ -174,25 +200,45 @@ public class Main : MelonLoader.MelonMod
         {
             LoggerInstance.Msg("[PROBE] Creating GameObject");
 
-            GameObject probeObject = new GameObject("LastEpoch_LifecycleProbe");
+            GameObject probeObject =
+                new GameObject("LastEpoch_LifecycleProbe");
+
             UnityEngine.Object.DontDestroyOnLoad(probeObject);
 
             LoggerInstance.Msg("[PROBE] Adding LifecycleProbe");
+
             probeObject.AddComponent<LifecycleProbe>();
 
-            LoggerInstance.Msg("[PROBE] LifecycleProbe created successfully");
+            LoggerInstance.Msg(
+                "[PROBE] LifecycleProbe created successfully"
+            );
         }
         catch (System.Exception ex)
         {
             LoggerInstance.Error("[PROBE] CREATION ERROR: " + ex);
         }
 
-        if (debug)
-        {
-            LogCallbackStatus();
-        }
+        LogCallbackStatus();
     }
 
+   
+    private float _nextCallbackLog;
+    private int _callbackUpdateCount;
+
+    private int debugUpdateCounter = 0;
+    private float nextDebugLog = 0f;
+ 
+    private int _updateEntryCount;
+    private int _updateSuccessCount;
+    private float _nextUpdateDiagnostic;
+
+ 
+    private int mainUpdateCount = 0;
+
+    private int _mainUpdateCalls;
+    private float _nextMainUpdateLog;
+
+  
     public override void OnUpdate()
     {
         try
@@ -214,14 +260,14 @@ public class Main : MelonLoader.MelonMod
             if (_mainUpdateCalls == 1)
             {
                 LoggerInstance.Msg("[MAIN-UPDATE] FIRST CALL");
-                if (debug)
+                if (Main.debug)
                 {
                     LoggerInstance.Msg("[MAIN-UPDATE] Instance hash = " + GetHashCode());
                     LoggerInstance.Msg("[MAIN-UPDATE] Type = " + GetType().FullName);
                 }
             }
 
-            if (debug && Time.unscaledTime >= _nextMainUpdateLog)
+            if (Main.debug && Time.unscaledTime >= _nextMainUpdateLog)
             {
                 _nextMainUpdateLog = Time.unscaledTime + 5f;
                 LoggerInstance.Msg(
@@ -238,14 +284,22 @@ public class Main : MelonLoader.MelonMod
         }
     }
 
+
     private void LogCallbackStatus()
     {
         try
         {
             var subscribers = MelonEvents.OnUpdate.GetSubscribers();
 
-            LoggerInstance.Msg("[DIAGNOSTIC] Main instance: " + GetHashCode());
-            LoggerInstance.Msg("[DIAGNOSTIC] Subscriber count: " + subscribers.Length);
+            LoggerInstance.Msg(
+                "[DIAGNOSTIC] Main instance: "
+                + GetHashCode()
+            );
+
+            LoggerInstance.Msg(
+                "[DIAGNOSTIC] Subscriber count: "
+                + subscribers.Length
+            );
 
             foreach (var subscriber in subscribers)
             {
@@ -261,27 +315,21 @@ public class Main : MelonLoader.MelonMod
         }
         catch (System.Exception ex)
         {
-            LoggerInstance.Error("[DIAGNOSTIC] " + ex);
+            LoggerInstance.Error(
+                "[DIAGNOSTIC] " + ex
+            );
         }
     }
 
     public override void OnLateUpdate()
     {
-        try
-        {
-            Scripts.Mods.Login.Login_OfflineOnly.Tick();
-            Scripts.Mods.Login.Login_OfflineCharacterSelect.Tick();
-        }
-        catch (System.Exception ex)
-        {
-            LoggerInstance.Error("[LOGIN-TICK] EXCEPTION: " + ex);
-        }
-
         _lateUpdateCounter++;
 
-        if (debug && (_lateUpdateCounter == 1 || _lateUpdateCounter % 1000 == 0))
+        if (_lateUpdateCounter == 1 || _lateUpdateCounter % 1000 == 0)
         {
-            LoggerInstance.Msg("[CALLBACK-TEST] OnLateUpdate COUNT=" + _lateUpdateCounter);
+            LoggerInstance.Msg(
+                "[CALLBACK-TEST] OnLateUpdate COUNT=" + _lateUpdateCounter
+            );
         }
     }
 
@@ -289,11 +337,15 @@ public class Main : MelonLoader.MelonMod
     {
         _guiCounter++;
 
-        if (debug && (_guiCounter == 1 || _guiCounter % 100 == 0))
+        if (_guiCounter == 1 || _guiCounter % 100 == 0)
         {
-            LoggerInstance.Msg("[CALLBACK-TEST] OnGUI COUNT=" + _guiCounter);
+            LoggerInstance.Msg(
+                "[CALLBACK-TEST] OnGUI COUNT=" + _guiCounter
+            );
         }
     }
+
+    private int _fixedUpdateCounter;
 
     public override void OnFixedUpdate()
     {
@@ -301,13 +353,17 @@ public class Main : MelonLoader.MelonMod
 
         if (_fixedUpdateCounter == 1)
         {
-            LoggerInstance.Msg("[CALLBACK-TEST] OnFixedUpdate FIRST CALL");
+            LoggerInstance.Msg(
+                "[CALLBACK-TEST] OnFixedUpdate FIRST CALL"
+            );
         }
     }
 
     public override void OnSceneWasLoaded(int buildIndex, string sceneName)
     {
-        LoggerInstance.Msg("[LIFECYCLE] OnSceneWasLoaded: " + sceneName);
+        LoggerInstance.Msg(
+            "[LIFECYCLE] OnSceneWasLoaded: " + sceneName
+        );
         try
         {
             Scenes.SceneName = sceneName;
@@ -327,6 +383,9 @@ public class Main : MelonLoader.MelonMod
 
     public override void OnSceneWasUnloaded(int buildIndex, string sceneName)
     {
+        // Nepoužívat SceneManager.GetActiveScene() zde.
+        // Aktivní scéna se nastaví při následujícím OnSceneWasLoaded.
+
         LoggerInstance.Msg(
             "[SCENE] Unloaded: " + sceneName +
             " | BuildIndex: " + buildIndex
@@ -370,6 +429,8 @@ public class Locales
     public static Dictionary<string, string> current_dictionary = null;
     public static bool update = false;
 
+    //public static bool debug_text = false; //used to generate default json from prefab
+    //public static List<string>? debug_json;
     public static char[] igrone_str =
     {
         '+',
@@ -509,6 +570,8 @@ public class Locales
 
     private static bool LoadDictionary()
     {
+        // Start fresh so a failed load cannot retain the previous language.
+        // English also supplies corrected labels for missing translation keys.
         Dictionary<string, string> english = ReadDictionary("en");
         var dictionary = english ?? new Dictionary<string, string>();
         if (english == null)
@@ -548,9 +611,12 @@ public class Base
     public static bool Initialized = false;
     public static bool Initializing = false;
 
+
     public static void Init()
     {
-        Main.logger_instance?.Msg("[HUD-INIT] STEP 1 - START");
+        Main.logger_instance?.Msg(
+            "[HUD-INIT] STEP 1 - START"
+        );
 
         if (Initialized || Initializing)
         {
@@ -564,53 +630,84 @@ public class Base
         }
 
         Initializing = true;
-        GameObject baseObject = null;
 
         try
         {
-            Main.logger_instance?.Msg("[HUD-INIT] STEP 2 - CREATING BASE OBJECT");
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] STEP 2 - CREATING BASE OBJECT"
+            );
 
-            baseObject = new GameObject(base_object_name);
-            Object.DontDestroyOnLoad(baseObject);
+            GameObject base_object =
+                new GameObject(base_object_name);
 
-            Main.logger_instance?.Msg("[HUD-INIT] STEP 3 - REFERENCES");
-            baseObject.AddComponent<Scripts.Refs_Manager>();
-            Main.logger_instance?.Msg("[HUD-INIT] Refs_Manager OK");
+            Object.DontDestroyOnLoad(base_object);
 
-            Main.logger_instance?.Msg("[HUD-INIT] STEP 4 - SAVE MANAGERS");
-            baseObject.AddComponent<Scripts.Save_Manager>();
-            Main.logger_instance?.Msg("[HUD-INIT] Save_Manager OK");
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] STEP 3 - REFERENCES"
+            );
 
-            baseObject.AddComponent<Scripts.ModUI.Settings.SaveManager>();
-            Main.logger_instance?.Msg("[HUD-INIT] Settings.SaveManager OK");
+            base_object.AddComponent<Scripts.Refs_Manager>();
 
-            Main.logger_instance?.Msg("[HUD-INIT] STEP 5 - HUD MANAGER");
-            baseObject.AddComponent<Scripts.Hud_Manager>();
-            Main.logger_instance?.Msg("[HUD-INIT] Hud_Manager OK");
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] Refs_Manager OK"
+            );
 
-            Main.logger_instance?.Msg("[HUD-INIT] STEP 6 - MODULES");
-            baseObject.AddComponent<Scripts.Mods_Manager>();
-            Main.logger_instance?.Msg("[HUD-INIT] Mods_Manager OK");
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] STEP 4 - SAVE MANAGERS"
+            );
+
+            base_object.AddComponent<Scripts.Save_Manager>();
+
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] Save_Manager OK"
+            );
+
+            base_object.AddComponent<Scripts.ModUI.Settings.SaveManager>();
+
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] Settings.SaveManager OK"
+            );
+
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] STEP 5 - HUD MANAGER"
+            );
+
+            base_object.AddComponent<Scripts.Hud_Manager>();
+
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] Hud_Manager OK"
+            );
+
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] STEP 6 - MODULES"
+            );
+
+            base_object.AddComponent<Scripts.Mods_Manager>();
+
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] Mods_Manager OK"
+            );
 
             Initialized = true;
-            Main.logger_instance?.Msg("[HUD-INIT] COMPLETE");
+
+            Main.logger_instance?.Msg(
+                "[HUD-INIT] COMPLETE"
+            );
         }
         catch (System.Exception ex)
         {
             Initialized = false;
 
-            if (!baseObject.IsNullOrDestroyed())
-            {
-                Object.Destroy(baseObject);
-            }
-
-            Main.logger_instance?.Error("[HUD-INIT] FAILED: " + ex);
+            Main.logger_instance?.Error(
+                "[HUD-INIT] FAILED: " + ex
+            );
         }
         finally
         {
             Initializing = false;
         }
     }
+
 }
 
 
@@ -745,6 +842,7 @@ public static class Functions
         List<GameObject> result = new List<GameObject>();
         for (int i = 0; i < obj.transform.childCount; i++)
         {
+            //string obj_name = obj.transform.GetChild(i).gameObject.name;
             result.Add(obj.transform.GetChild(i).gameObject);
         }
 
@@ -768,6 +866,8 @@ public static class Functions
             return null;
         }
 
+        // The live menu wraps these lists in an extra Content object, and Center has
+        // more than one child named Content. Use the one that actually owns a Viewport.
         GameObject content = FindChildWithViewport(panel, panel_content_name);
         if (content.IsNullOrDestroyed())
         {
@@ -813,7 +913,7 @@ public static class Functions
 
     public static Toggle Get_ToggleInPanel(GameObject obj, string panel_name, string obj_name)
     {
-        Toggle result = null;
+        Toggle result = null; // new Toggle();
         GameObject panel = GetChild(obj, panel_name);
         if (!panel.IsNullOrDestroyed())
         {
@@ -829,7 +929,7 @@ public static class Functions
 
     public static Slider Get_SliderInPanel(GameObject obj, string panel_name, string obj_name)
     {
-        Slider result = null;
+        Slider result = null; // new Slider();
         GameObject panel = GetChild(obj, panel_name);
         if (!panel.IsNullOrDestroyed())
         {
@@ -845,7 +945,7 @@ public static class Functions
 
     public static Text Get_TextInButton(GameObject obj, string button_name, string text_name)
     {
-        Text result = null;
+        Text result = null; // new Text();
         GameObject button = GetChild(obj, button_name);
         if (!button.IsNullOrDestroyed())
         {
@@ -874,10 +974,6 @@ public static class Functions
             if (!dropdown.IsNullOrDestroyed())
             {
                 result = dropdown.GetComponent<Dropdown>();
-                if (!result.IsNullOrDestroyed() && action != null)
-                {
-                    result.onValueChanged.AddListener(action);
-                }
             }
             else
             {
